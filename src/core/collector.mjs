@@ -147,8 +147,44 @@ export function extractSnippetForFile(responseText, fileName) {
  * @param {{ sessionRoots?: string[], qoderRoots?: string[], maxCandidates?: number }} [options]
  * @returns {{ transcriptPath: string, conversationId: string, mtimeMs: number } | null}
  */
+function extractTranscriptCwd(content) {
+  if (!content) return null
+  const lines = content.split(/\r?\n/).slice(0, 60)
+  for (const line of lines) {
+    if (!line || !line.includes('"cwd"')) continue
+    try {
+      const rec = JSON.parse(line)
+      const cwd = rec?.cwd || rec?.payload?.cwd
+      if (typeof cwd === 'string' && cwd.trim()) return cwd
+    } catch {
+      // skip non-JSON line
+    }
+  }
+  return null
+}
+
 export function findMatchingTranscript(workspacePath, options = {}) {
   if (!workspacePath) return null
+  if (options.transcriptPath && fs.existsSync(options.transcriptPath)) {
+    try {
+      const st = fs.statSync(options.transcriptPath)
+      const parts = options.transcriptPath.split(/[\\/]/)
+      const conv =
+        (parts.length >= 4 && parts[parts.length - 4] === 'brain') ||
+        (parts.length >= 4 && parts[parts.length - 3] === '.system_generated')
+          ? parts[parts.length - 4]
+          : path.basename(options.transcriptPath).replace(/\.(jsonl(\.zst(d)?)?|json)$/i, '')
+      return {
+        transcriptPath: options.transcriptPath,
+        conversationId: conv,
+        mtimeMs: st.mtimeMs,
+        agentId: 'direct',
+        format: 'auto'
+      }
+    } catch {
+      // fall through to discovery
+    }
+  }
   const homeDir = options.home || os.homedir()
   const roots = options.sessionRoots || getDefaultSessionRoots(homeDir)
   const maxCandidates = options.maxCandidates || 24
@@ -195,6 +231,17 @@ export function findMatchingTranscript(workspacePath, options = {}) {
     for (const item of discoverOpencodeCandidates({ home: homeDir })) found.push(item)
   }
 
+  if (Array.isArray(options.preferredSessionIds) && options.preferredSessionIds.length > 0) {
+    for (const sid of options.preferredSessionIds) {
+      const target = String(sid || '').toLowerCase()
+      if (!target) continue
+      const match = found
+        .filter((item) => item.conversationId && String(item.conversationId).toLowerCase() === target)
+        .sort((a, b) => b.mtimeMs - a.mtimeMs)[0]
+      if (match) return match
+    }
+  }
+
   found.sort((a, b) => b.mtimeMs - a.mtimeMs)
   const slice = found.slice(0, maxCandidates)
 
@@ -215,6 +262,8 @@ export function findMatchingTranscript(workspacePath, options = {}) {
     try {
       const content = readTranscriptRaw(item.transcriptPath)
       if (!content) continue
+      const declaredCwd = extractTranscriptCwd(content)
+      if (declaredCwd && normalizePathKey(declaredCwd) !== wsNorm) continue
       const haystack = process.platform === 'win32' ? content.toLowerCase() : content
       if (!patterns.some((p) => haystack.includes(p)) && !haystack.includes(wsNorm)) {
         continue
@@ -1107,7 +1156,56 @@ function buildFileIndex(wsFiles) {
     if (!byName.has(nameKey)) byName.set(nameKey, [])
     byName.get(nameKey).push(f)
   }
-  return { byName, byRel, byAbs }
+  return { byName, byRel, byAbs, all: wsFiles }
+}
+
+function stripVersionSuffix(stem) {
+  return String(stem).replace(/(?:[\s_\-.()（）]*v\d+(?:\.\d+)*)$/i, '').toLowerCase()
+}
+
+function fuzzyResolveToken(token, index) {
+  let raw = String(token || '').trim()
+  if (!raw) return null
+  raw = raw.replace(/^[a-z][a-z0-9+.-]*:\/\/\//i, '')
+  const norm = raw.replace(/\\+/g, '/')
+  const parts = norm.split('/').filter(Boolean)
+  if (parts.length === 0) return null
+  const base = parts[parts.length - 1].toLowerCase()
+  const ext = path.extname(base).toLowerCase()
+  if (!ext) return null
+  const stem = base.slice(0, -ext.length)
+  const normStem = stripVersionSuffix(stem)
+  if (stem.length < 4 || normStem.length < 4) return null
+  const dirPart = parts.slice(0, -1).join('/').toLowerCase()
+  let best = null
+  let bestScore = 0
+  for (const f of index.all || []) {
+    if (f.ext !== ext) continue
+    const fName = f.name.toLowerCase()
+    const fStem = fName.slice(0, -ext.length)
+    const fNorm = stripVersionSuffix(fStem)
+    let score = 0
+    if (fName === base) score = 100
+    else if (fStem === stem) score = 95
+    else if (fNorm === normStem) score = 90
+    else if (fStem.startsWith(stem) || stem.startsWith(fNorm)) score = 75
+    else if (normStem.length >= 6 && (fStem.includes(normStem) || normStem.includes(fNorm))) score = 60
+    if (!score) continue
+    const fRelDir = path.dirname(f.relPath.replace(/\\/g, '/')).replace(/\\/g, '/').toLowerCase()
+    if (
+      dirPart &&
+      dirPart !== '.' &&
+      fRelDir !== '.' &&
+      (dirPart === fRelDir || dirPart.endsWith('/' + fRelDir) || fRelDir.endsWith('/' + dirPart))
+    ) {
+      score += 15
+    }
+    if (score > bestScore || (score === bestScore && best && f.mtimeMs > best.mtimeMs)) {
+      best = f
+      bestScore = score
+    }
+  }
+  return best && bestScore >= 55 ? best : null
 }
 
 function resolveTokenInIndex(token, workspacePath, index) {
@@ -1154,11 +1252,11 @@ function resolveTokenInIndex(token, workspacePath, index) {
           }
         }
       } catch {
-        return null
+        // fall through to fuzzy match
       }
     }
   }
-  return null
+  return fuzzyResolveToken(token, index)
 }
 
 /**
@@ -1186,7 +1284,12 @@ export function collectCandidateFiles(params) {
 
   const transcriptMatch =
     scanAgy && workspacePath
-      ? findMatchingTranscript(workspacePath, { sessionRoots: params.sessionRoots, home: params.home })
+      ? findMatchingTranscript(workspacePath, {
+          sessionRoots: params.sessionRoots,
+          home: params.home,
+          transcriptPath: params.transcriptPath,
+          preferredSessionIds: params.preferredSessionIds
+        })
       : null
   const turn = transcriptMatch
     ? parseLatestDeliverableTurn(transcriptMatch.transcriptPath, { onlyCompletedTurns })
@@ -1336,7 +1439,9 @@ export function collectDeliverableTurnGroups(params) {
       ? findMatchingTranscript(workspacePath, {
           sessionRoots: params.sessionRoots,
           qoderRoots: params.qoderRoots,
-          home: params.home
+          home: params.home,
+          transcriptPath: params.transcriptPath,
+          preferredSessionIds: params.preferredSessionIds
         })
       : null
   const parsed = transcriptMatch

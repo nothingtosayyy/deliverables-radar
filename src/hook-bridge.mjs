@@ -108,7 +108,8 @@ async function main() {
       workspacePath,
       userPrompt: input.lastUserInput || '',
       scanAgySessions: true,
-      includeWorkspaceRecent: false
+      includeWorkspaceRecent: false,
+      transcriptPath: input.transcriptPath || ''
     })
     const ranked = classifyAndRankDeliverables(collected.candidates, {
       userPrompt: collected.userPrompt || input.lastUserInput || ''

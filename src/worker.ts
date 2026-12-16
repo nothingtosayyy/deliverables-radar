@@ -70,6 +70,19 @@ function computeDeliverablesSignature(current: DeliverableViewItem[], history: D
   return `${c}||${h}`
 }
 
+async function getPreferredSessionIds(orca: OrcaWorkerApi, workspaceId: string | null): Promise<string[]> {
+  if (!orca.host.has('agents.list')) return []
+  try {
+    const res = await orca.host.call('agents.list', workspaceId ? { workspaceId } : undefined)
+    return (res?.agents || [])
+      .filter((a) => Boolean(a.sessionId))
+      .sort((a, b) => (Number(b.stateStartedAt) || 0) - (Number(a.stateStartedAt) || 0))
+      .map((a) => String(a.sessionId))
+  } catch {
+    return []
+  }
+}
+
 async function isWorkspaceAgentWorking(orca: OrcaWorkerApi, workspaceId: string | null): Promise<boolean> {
   if (!workspaceId || !orca.host.has('agents.list')) return false
   try {
@@ -357,11 +370,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       return frozen
     }
 
+    const preferredSessionIds = await getPreferredSessionIds(orca, target.workspaceId)
     const collected = collectDeliverableTurnGroups({
       workspacePath: target.workspacePath,
       scanAgySessions: settings.scanAgySessions,
       onlyCompletedTurns: true,
-      extraExcludes: settings.extraExcludedGlobs
+      extraExcludes: settings.extraExcludedGlobs,
+      preferredSessionIds
     })
 
     if (collected.inProgress && cachedConfirmed && !options.forceRefresh) {

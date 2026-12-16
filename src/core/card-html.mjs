@@ -134,10 +134,21 @@ export function renderDeliverablesHtml(result) {
     }
     .wrap { display: flex; flex-direction: column; gap: 9px; }
     .header {
-      display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 2px 2px 4px; color: var(--muted-foreground, #6b7280); font-size: 12px;
     }
     .header-left { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; color: var(--foreground, #171717); }
+    .collapse-btn {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+      padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border, #e5e7eb);
+      background: var(--card, #ffffff); color: var(--muted-foreground, #6b7280);
+      font-size: 11.5px; font-family: inherit; cursor: pointer;
+    }
+    .collapse-btn:hover { color: var(--foreground, #171717); background: var(--accent, #f4f4f5); }
+    .collapse-chevron { display: inline-block; transition: transform 0.15s ease; }
+    .collapse-btn[aria-expanded="false"] .collapse-chevron { transform: rotate(-90deg); }
+    .card-body { display: flex; flex-direction: column; gap: 9px; }
+    .card-body[hidden] { display: none; }
     .pill {
       display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
       font-size: 11px; font-weight: 500; background: var(--muted, #f4f4f5);
@@ -246,13 +257,28 @@ export function renderDeliverablesHtml(result) {
           <span>本次交付物</span>
           <span class="pill">${deliverables.length} 项</span>
         </div>
+        <button type="button" class="collapse-btn" id="dr-collapse-btn" aria-expanded="true" aria-controls="dr-card-body" onclick="toggleCardCollapse(this)">
+          <span class="collapse-chevron" aria-hidden="true">▾</span>
+          <span class="collapse-label">折叠</span>
+        </button>
       </div>
-      ${cardsHtml || '<div class="card"><div class="info"><div class="meta">本次未检测到用户交付文件</div></div></div>'}
-      <div id="card-toast" class="card-toast" role="status"></div>
-      ${foldHtml}
+      <div class="card-body" id="dr-card-body">
+        ${cardsHtml || '<div class="card"><div class="info"><div class="meta">本次未检测到用户交付文件</div></div></div>'}
+        <div id="card-toast" class="card-toast" role="status"></div>
+        ${foldHtml}
+      </div>
     </div>
   </div>
   <script>
+    function toggleCardCollapse(btn) {
+      var body = document.getElementById('dr-card-body');
+      if (!body) return;
+      var nextCollapsed = !body.hidden;
+      body.hidden = nextCollapsed;
+      btn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+      var label = btn.querySelector('.collapse-label');
+      if (label) label.textContent = nextCollapsed ? '展开' : '折叠';
+    }
     function showToast(msg) {
       var el = document.getElementById('card-toast');
       if (!el) return;

@@ -8,7 +8,7 @@ export function extractSnippetForFile(responseText: string, fileName: string): s
 export function isTurnCompleted(turnSteps: unknown[]): boolean
 export function findMatchingTranscript(
   workspacePath: string,
-  options?: { sessionRoots?: string[]; qoderRoots?: string[]; maxCandidates?: number; home?: string }
+  options?: { sessionRoots?: string[]; qoderRoots?: string[]; maxCandidates?: number; home?: string; transcriptPath?: string; preferredSessionIds?: string[] }
 ): { transcriptPath: string; conversationId: string; mtimeMs: number; agentId?: string; format?: string } | null
 export type DeliverableTurnSummary = {
   userPrompt: string
@@ -61,6 +61,8 @@ export function collectCandidateFiles(params: {
   extraExcludes?: string[]
   recentWindowHours?: number
   home?: string
+  transcriptPath?: string
+  preferredSessionIds?: string[]
 }): {
   userPrompt: string
   finalResponseText: string
@@ -78,6 +80,8 @@ export function collectDeliverableTurnGroups(params: {
   extraExcludes?: string[]
   maxTurns?: number
   home?: string
+  transcriptPath?: string
+  preferredSessionIds?: string[]
 }): {
   conversationId: string | null
   inProgress: boolean

@@ -1,0 +1,145 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { assert, test } from 'orca/testing'
+import { collectDeliverableTurnGroups, findMatchingTranscript } from './core/collector.mjs'
+import { classifyAndRankDeliverables } from './core/classifier.mjs'
+import { renderDeliverablesHtml } from './core/card-html.mjs'
+
+function writeQoderSession(dir, id, cwd, lines) {
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `${id}.jsonl`)
+  fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n'), 'utf8')
+  return file
+}
+
+test('prefers the active Orca session id and rejects transcripts with another cwd', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-pref-home-'))
+  try {
+    const wsTarget = path.join(fakeHome, 'ws-target')
+    const wsOther = path.join(fakeHome, 'ws-other')
+    fs.mkdirSync(wsTarget, { recursive: true })
+    fs.mkdirSync(wsOther, { recursive: true })
+    const docA = path.join(wsTarget, '目标方案.docx')
+    const docB = path.join(wsTarget, '新会话方案.docx')
+    fs.writeFileSync(docA, 'a')
+    fs.writeFileSync(docB, 'b')
+    const projDir = path.join(fakeHome, '.qoder', 'projects', 'C--fake')
+
+    const oldFile = writeQoderSession(projDir, 'session-old', wsTarget, [
+      { type: 'user', timestamp: '2000-01-01T00:00:00.000Z', cwd: wsTarget, message: { role: 'user', content: '生成目标方案 docx' } },
+      {
+        type: 'assistant',
+        timestamp: '2000-01-01T00:00:05.000Z',
+        cwd: wsTarget,
+        message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: docA } }] }
+      },
+      { type: 'assistant', timestamp: '2000-01-01T00:00:07.000Z', cwd: wsTarget, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: '已完成 目标方案.docx' }] } }
+    ])
+    const newTargetFile = writeQoderSession(projDir, 'session-new', wsTarget, [
+      { type: 'user', timestamp: '2000-01-02T00:00:00.000Z', cwd: wsTarget, message: { role: 'user', content: '生成新会话方案 docx' } },
+      {
+        type: 'assistant',
+        timestamp: '2000-01-02T00:00:05.000Z',
+        cwd: wsTarget,
+        message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't2', name: 'Write', input: { file_path: docB } }] }
+      },
+      { type: 'assistant', timestamp: '2000-01-02T00:00:07.000Z', cwd: wsTarget, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: '已完成 新会话方案.docx' }] } }
+    ])
+    const otherFile = writeQoderSession(projDir, 'session-other', wsOther, [
+      { type: 'user', timestamp: '2000-01-03T00:00:00.000Z', cwd: wsOther, message: { role: 'user', content: `检查 ${wsTarget} 里的文件` } },
+      { type: 'assistant', timestamp: '2000-01-03T00:00:07.000Z', cwd: wsOther, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: '好的' }] } }
+    ])
+    const baseTime = new Date('2000-01-01T00:00:00Z').getTime() / 1000
+    fs.utimesSync(oldFile, baseTime + 10, baseTime + 10)
+    fs.utimesSync(newTargetFile, baseTime + 20, baseTime + 20)
+    fs.utimesSync(otherFile, baseTime + 30, baseTime + 30)
+
+    // Without preferred id, newest transcript whose cwd matches this workspace wins (not the other-workspace session).
+    const byWorkspace = findMatchingTranscript(wsTarget, { home: fakeHome })
+    assert.equal(byWorkspace?.conversationId, 'session-new')
+
+    // Active Orca session id must win even when an older transcript matches the workspace.
+    const preferred = findMatchingTranscript(wsTarget, {
+      home: fakeHome,
+      preferredSessionIds: ['session-old']
+    })
+    assert.equal(preferred?.conversationId, 'session-old')
+
+    const grouped = collectDeliverableTurnGroups({
+      workspacePath: wsTarget,
+      home: fakeHome,
+      onlyCompletedTurns: true,
+      preferredSessionIds: ['session-old']
+    })
+    const ranked = classifyAndRankDeliverables(grouped.groups[0].candidates, { userPrompt: grouped.groups[0].userPrompt })
+    assert.equal(ranked.items.some((x) => x.name === '目标方案.docx' && x.tier === 'primary'), true)
+    assert.equal(grouped.groups[0].candidates.some((c) => c.name === '新会话方案.docx'), false)
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true })
+  }
+})
+
+test('resolves renamed deliverables (e.g. plan_v2) from mentioned/written paths', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-rename-home-'))
+  try {
+    const ws = path.join(fakeHome, 'ws')
+    const projDir = path.join(fakeHome, '.qoder', 'projects', 'C--fake')
+    fs.mkdirSync(path.join(ws, '材料'), { recursive: true })
+    const renamed = path.join(ws, '材料', '【20261216】算力底座两级调度联调任务计划v2.xlsx')
+    fs.writeFileSync(renamed, 'xlsx')
+    writeQoderSession(projDir, 'session-rename', ws, [
+      { type: 'user', timestamp: '2000-01-01T00:00:00.000Z', cwd: ws, message: { role: 'user', content: '更新任务计划 xlsx' } },
+      {
+        type: 'assistant',
+        timestamp: '2000-01-01T00:00:07.000Z',
+        cwd: ws,
+        message: {
+          role: 'assistant',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: '已完成 算力底座两级调度联调任务计划.xlsx' }]
+        }
+      }
+    ])
+
+    const grouped = collectDeliverableTurnGroups({ workspacePath: ws, home: fakeHome, onlyCompletedTurns: true })
+    const names = grouped.groups[0].candidates.map((c) => c.name)
+    assert.equal(names.includes('【20261216】算力底座两级调度联调任务计划v2.xlsx'), true)
+    const ranked = classifyAndRankDeliverables(grouped.groups[0].candidates, { userPrompt: grouped.groups[0].userPrompt })
+    assert.equal(
+      ranked.items.some((x) => x.name === '【20261216】算力底座两级调度联调任务计划v2.xlsx' && x.tier === 'primary'),
+      true
+    )
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true })
+  }
+})
+
+test('chat card includes a whole-card collapse button', () => {
+  const html = renderDeliverablesHtml({
+    deliverables: [
+      {
+        absPath: '/ws/a.docx',
+        relPath: 'a.docx',
+        name: 'a.docx',
+        ext: '.docx',
+        formatLabel: 'DOCX',
+        sizeBytes: 10,
+        sizeLabel: '10 B',
+        mtimeMs: 1,
+        tier: 'primary',
+        roleKey: 'doc',
+        roleLabel: '文档',
+        score: 50,
+        summary: 'DOCX · 10 B',
+        reason: '文档'
+      }
+    ],
+    suppressed: [],
+    intent: 'general'
+  })
+  assert.ok(html.includes('id="dr-collapse-btn"'))
+  assert.ok(html.includes('id="dr-card-body"'))
+  assert.ok(html.includes('toggleCardCollapse'))
+  assert.ok(html.includes('折叠'))
+})
