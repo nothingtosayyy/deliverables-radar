@@ -1,0 +1,186 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "deliverables-radar",
+  "name": "Deliverables Radar",
+  "version": "0.1.9",
+  "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
+  "icon": "assets/icon.png",
+  "author": {
+    "name": "Deliverables Radar Contributors"
+  },
+  "license": "MIT",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Deliverables Radar banner showing ranked primary deliverables separated from filtered helper scripts"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-dark.png",
+      "alt": "Deliverables Radar in dark mode with inline chat deliverable cards and the right sidebar panel",
+      "caption": "Inline chat cards and Deliverables sidebar (Dark)",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-light.png",
+      "alt": "Deliverables Radar in light mode with inline chat deliverable cards and the right sidebar panel",
+      "caption": "Inline chat cards and Deliverables sidebar (Light)",
+      "theme": "light"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "deliverables-radar",
+        "title": "交付物",
+        "icon": "package",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "deliverables.openPanel",
+        "title": "打开交付物面板",
+        "when": "workspace"
+      },
+      {
+        "id": "deliverables.refresh",
+        "title": "刷新交付物列表",
+        "when": "workspace"
+      },
+      {
+        "id": "deliverables.openTop",
+        "title": "打开首个主交付物",
+        "when": "workspace"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "deliverables-count",
+        "icon": "package",
+        "text": "交付物",
+        "tooltip": "点击查看本次交付物",
+        "command": "deliverables.openPanel"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.tool.after",
+        "onError": "pass"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "deliverables-radar",
+        "command": "node",
+        "args": [
+          "src/mcp-server.mjs"
+        ]
+      }
+    ],
+    "settings": [
+      {
+        "key": "filenameClickMode",
+        "title": "点击文件名称时",
+        "description": "选择直接点击列表文件名称时的打开方式；卡片动作按钮会自动切换为另一种打开方式。",
+        "type": "string",
+        "default": "system",
+        "enum": [
+          "system",
+          "orca"
+        ],
+        "enumLabels": [
+          "用默认应用打开",
+          "Orca内打开"
+        ]
+      },
+      {
+        "key": "showOtherDeliverables",
+        "title": "显示其他文件",
+        "description": "默认只看主交付物；开启后会同时显示代码模块、辅助图片、参考资料与过程脚本。",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "language",
+        "title": "插件语言",
+        "description": "设置插件面板与状态栏的显示语言。",
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "zh-CN",
+          "en"
+        ],
+        "enumLabels": [
+          "跟随 Orca",
+          "简体中文",
+          "English"
+        ]
+      },
+      {
+        "key": "includeArchivedVersions",
+        "title": "在列表中保留旧版本",
+        "description": "关闭时，如果存在 v2 或终稿会自动折叠 v1 等旧版本。",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "maxCards",
+        "title": "最多显示文件数量",
+        "description": "主列表最多显示的文件条数（1–50）。",
+        "type": "integer",
+        "default": 16,
+        "minimum": 1,
+        "maximum": 50
+      },
+      {
+        "key": "scanAgySessions",
+        "title": "读取对话记录提取交付摘要",
+        "description": "只读扫描本地对话记录以识别任务目标与主交付物，不消耗模型额度。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "extraExcludedGlobs",
+        "title": "额外忽略的路径关键词",
+        "description": "以逗号分隔的额外排除路径或文件名片段（如 draft/,temp_）。",
+        "type": "string",
+        "default": "",
+        "placeholder": "draft/,temp_"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

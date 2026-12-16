@@ -1,0 +1,663 @@
+import { execFile, spawn } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import type { OrcaWorkerApi } from 'orca/worker'
+import { classifyAndRankDeliverables, type ClassifiedDeliverable } from './core/classifier.mjs'
+import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from './core/collector.mjs'
+import {
+  getDeliverablesIndexDir,
+  getIntegrationStatus,
+  setChatIntegrationEnabled
+} from './core/hook-installer.mjs'
+import { OrcaIconThemeResolver } from './core/icon-theme.mjs'
+import type {
+  DeliverablesSnapshot,
+  DeliverableViewItem,
+  FilenameClickMode,
+  OpenMode,
+  PanelSettingsState,
+  PluginLanguage
+} from './protocol'
+
+const execFileAsync = promisify(execFile)
+const PLUGIN_ID = 'deliverables-radar'
+const PANEL_ID = 'deliverables-radar'
+const STATUS_ITEM_ID = 'deliverables-count'
+const BUSY_AGENT_STATES = new Set(['running', 'busy', 'working', 'thinking', 'streaming', 'tool_calling'])
+const COMPLETED_AGENT_STATES = new Set(['done', 'waiting', 'idle', 'completed'])
+
+interface WorkerSettings extends PanelSettingsState {
+  includeArchivedVersions: boolean
+  maxCards: number
+  extraExcludedGlobs: string[]
+  scanAgySessions: boolean
+}
+
+function getPluginRoot(): string {
+  try {
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  } catch {
+    return process.cwd()
+  }
+}
+
+function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
+  const maxCards = Number(raw.maxCards)
+  const rawLang = String(raw.language || 'auto')
+  const language: PluginLanguage =
+    rawLang === 'zh-CN' || rawLang === 'en' ? rawLang : 'auto'
+  const filenameClickMode: FilenameClickMode =
+    raw.filenameClickMode === 'orca' ? 'orca' : 'system'
+  const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''
+  return {
+    showOtherDeliverables: raw.showOtherDeliverables === true,
+    language,
+    filenameClickMode,
+    includeArchivedVersions: raw.includeArchivedVersions === true,
+    maxCards: Number.isFinite(maxCards) && maxCards > 0 ? Math.min(maxCards, 50) : 16,
+    extraExcludedGlobs: extraRaw.split(',').map((s) => s.trim()).filter(Boolean),
+    scanAgySessions: raw.scanAgySessions !== false
+  }
+}
+
+function computeDeliverablesSignature(current: DeliverableViewItem[], history: DeliverableViewItem[]): string {
+  const c = current.map((d) => `${d.absPath}:${d.mtimeMs}`).join('|')
+  const h = history.map((d) => `${d.absPath}:${d.mtimeMs}`).join('|')
+  return `${c}||${h}`
+}
+
+async function isWorkspaceAgentWorking(orca: OrcaWorkerApi, workspaceId: string | null): Promise<boolean> {
+  if (!workspaceId || !orca.host.has('agents.list')) return false
+  try {
+    const res = await orca.host.call('agents.list', { workspaceId })
+    return (res?.agents || []).some((a) => a.state === 'working')
+  } catch {
+    return false
+  }
+}
+
+async function resolveWorkspaceTarget(
+  orca: OrcaWorkerApi,
+  requestedWorkspaceId?: string
+): Promise<{ workspaceId: string | null; workspaceName: string; workspacePath: string | null }> {
+  let ctx: { workspaceId?: string; displayName: string } | null = null
+  try {
+    ctx = await orca.host.call('workspace.readContext')
+  } catch {
+    ctx = null
+  }
+  const targetId = requestedWorkspaceId || ctx?.workspaceId || null
+  let workspaceName = ctx?.displayName || 'Workspace'
+  let workspacePath: string | null = null
+
+  if (targetId) {
+    try {
+      const listRes = await orca.host.call('workspace.list')
+      const match = (listRes?.workspaces || []).find((w) => w.id === targetId)
+      if (match) {
+        workspaceName = match.name || workspaceName
+        if (match.path && (!match.hostId || match.hostId === 'local')) {
+          workspacePath = match.path
+        }
+      }
+    } catch {
+      // workspace.list might be absent in minimal test hosts
+    }
+  }
+
+  return { workspaceId: targetId, workspaceName, workspacePath }
+}
+
+function workspaceIndexPath(workspacePath: string): string {
+  const dir = getDeliverablesIndexDir(os.homedir())
+  const hash = crypto.createHash('sha1').update(path.resolve(workspacePath)).digest('hex').slice(0, 12)
+  return path.join(dir, `${hash}.json`)
+}
+
+function writeWorkspaceIndex(workspacePath: string, snapshot: DeliverablesSnapshot): void {
+  try {
+    const file = workspaceIndexPath(workspacePath)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, JSON.stringify(snapshot), 'utf8')
+  } catch {
+    // ignore
+  }
+}
+
+function readWorkspaceIndex(workspacePath: string): DeliverablesSnapshot | null {
+  try {
+    const file = workspaceIndexPath(workspacePath)
+    if (!fs.existsSync(file)) return null
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as DeliverablesSnapshot
+  } catch {
+    return null
+  }
+}
+
+function isInsideWorkspace(workspacePath: string | null, absPath: string): boolean {
+  if (!workspacePath) return false
+  const rel = path.relative(path.resolve(workspacePath), path.resolve(absPath))
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+/**
+ * Open a file using the OS default application (Win32 ShellExecute via ProcessStartInfo, macOS open, Linux xdg-open).
+ */
+export async function openWithOsDefault(absPath: string): Promise<{ ok: boolean; message?: string }> {
+  if (process.platform === 'win32') {
+    const script = [
+      '$psi = New-Object System.Diagnostics.ProcessStartInfo',
+      '$psi.FileName = $env:ORCA_DR_TARGET',
+      '$psi.UseShellExecute = $true',
+      '[System.Diagnostics.Process]::Start($psi) | Out-Null'
+    ].join('; ')
+    try {
+      await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', script],
+        {
+          windowsHide: true,
+          timeout: 8000,
+          env: { ...process.env, ORCA_DR_TARGET: absPath }
+        }
+      )
+      return { ok: true }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (/no application is associated|没有关联/i.test(msg)) {
+        return { ok: false, message: '系统未设置该文件类型的默认应用，请使用「Orca内打开」' }
+      }
+      return { ok: false, message: `默认应用打开失败: ${msg}` }
+    }
+  }
+
+  const cmd = process.platform === 'darwin' ? 'open' : 'xdg-open'
+  try {
+    await execFileAsync(cmd, [absPath], { timeout: 8000 })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/**
+ * Reveal and highlight the file in the OS file manager (Explorer on Windows, Finder on macOS).
+ */
+export async function revealInFileManager(absPath: string): Promise<{ ok: boolean; message?: string }> {
+  if (process.platform === 'win32') {
+    const isDir = fs.existsSync(absPath) && fs.statSync(absPath).isDirectory()
+    const arg = isDir ? `"${absPath}"` : `/select,"${absPath}"`
+    try {
+      const child = spawn('explorer.exe', [arg], {
+        windowsVerbatimArguments: true,
+        windowsHide: false,
+        detached: true,
+        stdio: 'ignore'
+      })
+      child.unref()
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  if (process.platform === 'darwin') {
+    try {
+      await execFileAsync('open', ['-R', absPath], { timeout: 8000 })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  try {
+    await execFileAsync('xdg-open', [path.dirname(absPath)], { timeout: 8000 })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+function copyTextToClipboard(text: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (process.platform === 'win32') {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -Value $env:ORCA_DR_CLIP'],
+        { windowsHide: true, env: { ...process.env, ORCA_DR_CLIP: text } },
+        (err) => (err ? reject(err) : resolve())
+      )
+      return
+    }
+    const cmd = process.platform === 'darwin' ? 'pbcopy' : 'xclip'
+    const args = process.platform === 'darwin' ? [] : ['-selection', 'clipboard']
+    const child = spawn(cmd, args, { stdio: ['pipe', 'ignore', 'ignore'] })
+    child.on('error', reject)
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`clipboard exit ${code}`))))
+    child.stdin.write(text)
+    child.stdin.end()
+  })
+}
+
+async function runOrcaCli(args: string[]): Promise<unknown> {
+  const resources =
+    process.resourcesPath ||
+    path.resolve(path.dirname(process.execPath), process.platform === 'darwin' ? '../Resources' : 'resources')
+  const entry = path.join(resources, 'app.asar.unpacked', 'out', 'cli', 'index.js')
+  const bundled = fs.existsSync(entry)
+  const binary = bundled
+    ? process.execPath
+    : process.env.ORCA_CLI_COMMAND || (process.platform === 'linux' ? 'orca-ide' : 'orca')
+  const { stdout } = await execFileAsync(binary, [...(bundled ? [entry] : []), ...args, '--json'], {
+    timeout: 8000,
+    windowsHide: true,
+    env: bundled ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env
+  })
+  return JSON.parse(stdout).result
+}
+
+async function openSidebarPanel(): Promise<void> {
+  try {
+    const root = getPluginRoot()
+    const res = (await runOrcaCli(['plugin', 'list'])) as {
+      plugins?: Array<{ pluginKey?: string; isDev?: boolean; source?: { path?: string } }>
+    }
+    const candidates = (res?.plugins || []).filter((p) => p.pluginKey?.endsWith(`.${PLUGIN_ID}`))
+    const devMatch = candidates.find((p) => {
+      if (!p.isDev || !p.source?.path) return false
+      try {
+        return fs.realpathSync(p.source.path) === fs.realpathSync(root)
+      } catch {
+        return false
+      }
+    })
+    const pluginKey = devMatch?.pluginKey || candidates[0]?.pluginKey || `local.${PLUGIN_ID}`
+    await runOrcaCli(['plugin', 'open', pluginKey, '--panel', PANEL_ID])
+  } catch {
+    // ignore if CLI unavailable
+  }
+}
+
+export default function activate(orca: OrcaWorkerApi): void {
+  const iconResolver = new OrcaIconThemeResolver()
+  let latestSnapshot: DeliverablesSnapshot | null = null
+  let lastThemeMode: 'light' | 'dark' = 'dark'
+  const confirmedByWorkspace = new Map<string, { snapshot: DeliverablesSnapshot; signature: string }>()
+  const busyWorkspaces = new Set<string>()
+
+  function attachIcons(
+    items: ClassifiedDeliverable[],
+    themeMode: 'light' | 'dark',
+    iconMap: Record<string, string>
+  ): DeliverableViewItem[] {
+    return items.map((item) => {
+      const resolved = iconResolver.resolveFileIcon(item.name, item.ext, themeMode)
+      if (!iconMap[resolved.key]) {
+        iconMap[resolved.key] = resolved.svg
+      }
+      return { ...item, iconKey: resolved.key }
+    })
+  }
+
+  async function scanWorkspace(
+    requestedWorkspaceId?: string,
+    themeMode: 'light' | 'dark' = lastThemeMode,
+    options: { forceRefresh?: boolean; notifyOnDiff?: boolean } = {}
+  ): Promise<DeliverablesSnapshot> {
+    lastThemeMode = themeMode
+    const rawSettings = await orca.settings.get().catch(() => ({}))
+    const settings = normalizeSettings(rawSettings as Record<string, unknown>)
+    const panelSettings: PanelSettingsState = {
+      showOtherDeliverables: settings.showOtherDeliverables,
+      language: settings.language,
+      filenameClickMode: settings.filenameClickMode
+    }
+    const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)
+    const integration = getIntegrationStatus(os.homedir())
+
+    if (!target.workspacePath || !fs.existsSync(target.workspacePath)) {
+      const empty: DeliverablesSnapshot = {
+        workspaceId: target.workspaceId,
+        workspaceName: target.workspaceName,
+        workspacePath: target.workspacePath,
+        intent: 'general',
+        turnScope: 'empty',
+        userPrompt: '',
+        conversationId: null,
+        deliverables: [],
+        historyDeliverables: [],
+        others: [],
+        otherCount: 0,
+        icons: {},
+        settings: panelSettings,
+        integration,
+        updatedAtMs: Date.now()
+      }
+      latestSnapshot = empty
+      await updateStatusBar(empty)
+      return empty
+    }
+
+    const wsKey = target.workspaceId || target.workspacePath
+    const cachedConfirmed = confirmedByWorkspace.get(wsKey)
+    const hostWorking = await isWorkspaceAgentWorking(orca, target.workspaceId)
+
+    // Keep confirmed previous-round snapshot frozen while the agent turn is actively running.
+    if ((busyWorkspaces.has(wsKey) || hostWorking) && cachedConfirmed && !options.forceRefresh) {
+      const frozen: DeliverablesSnapshot = {
+        ...cachedConfirmed.snapshot,
+        settings: panelSettings,
+        integration
+      }
+      latestSnapshot = frozen
+      return frozen
+    }
+
+    const collected = collectDeliverableTurnGroups({
+      workspacePath: target.workspacePath,
+      scanAgySessions: settings.scanAgySessions,
+      onlyCompletedTurns: true,
+      extraExcludes: settings.extraExcludedGlobs
+    })
+
+    if (collected.inProgress && cachedConfirmed && !options.forceRefresh) {
+      const frozen: DeliverablesSnapshot = {
+        ...cachedConfirmed.snapshot,
+        settings: panelSettings,
+        integration
+      }
+      latestSnapshot = frozen
+      return frozen
+    }
+
+    // Pick the newest real transcript turn that yields at least one primary deliverable.
+    let chosenGroup: (typeof collected.groups)[number] | null = null
+    let chosenRanked: ReturnType<typeof classifyAndRankDeliverables> | null = null
+    for (const group of collected.groups) {
+      if (!group.candidates.length) continue
+      const rankedGroup = classifyAndRankDeliverables(group.candidates, {
+        userPrompt: group.userPrompt,
+        extraExcludes: settings.extraExcludedGlobs,
+        includeArchivedVersions: settings.includeArchivedVersions,
+        maxCards: 50
+      })
+      if (rankedGroup.items.some((x) => x.tier === 'primary')) {
+        chosenGroup = group
+        chosenRanked = rankedGroup
+        break
+      }
+    }
+
+    const wsAll = scanWorkspaceFiles(target.workspacePath, { extraExcludes: settings.extraExcludedGlobs })
+    const currentKeys = new Set((chosenRanked?.items || []).map((x) => normalizePathKey(x.absPath)))
+    const historyCandidates = wsAll
+      .filter((f) => !currentKeys.has(normalizePathKey(f.absPath)))
+      .map((f) => ({ ...f, fromWorkspaceFallback: true }))
+    const histRanked =
+      historyCandidates.length > 0
+        ? classifyAndRankDeliverables(historyCandidates, {
+            userPrompt: '',
+            extraExcludes: settings.extraExcludedGlobs,
+            includeArchivedVersions: settings.includeArchivedVersions,
+            maxCards: 50
+          })
+        : null
+
+    const currentPrimaryRaw = chosenRanked
+      ? chosenRanked.items.filter((x) => x.tier === 'primary').slice(0, settings.maxCards)
+      : []
+    const historyPrimaryRaw = (histRanked?.items || [])
+      .filter((x) => x.tier === 'primary')
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .slice(0, settings.maxCards)
+    const historyOtherRaw = chosenRanked
+      ? (histRanked?.items || []).filter((x) => x.tier !== 'primary')
+      : []
+    const currentOthersRaw = chosenRanked
+      ? chosenRanked.items.filter((x) => x.tier !== 'primary')
+      : (histRanked?.items || []).filter((x) => x.tier !== 'primary')
+    const allOtherRaw = [...currentOthersRaw, ...historyOtherRaw]
+    const iconMap: Record<string, string> = {}
+
+    const deliverables = attachIcons(currentPrimaryRaw, themeMode, iconMap)
+    const historyDeliverables = attachIcons(historyPrimaryRaw, themeMode, iconMap)
+    const others = settings.showOtherDeliverables
+      ? attachIcons(allOtherRaw.slice(0, settings.maxCards), themeMode, iconMap)
+      : []
+    const effectiveTurnScope = chosenGroup
+      ? chosenGroup.turnScope
+      : collected.groups.length > 0
+        ? 'recent_session'
+        : 'workspace_recent'
+
+    const turnIdentityGroup = chosenGroup || collected.groups[0] || null
+    const turnKey = turnIdentityGroup
+      ? `${collected.conversationId || ''}|${turnIdentityGroup.turnStartedAtMs}|${turnIdentityGroup.userPrompt}`
+      : ''
+    const prevSnapshot = cachedConfirmed?.snapshot || readWorkspaceIndex(target.workspacePath)
+    if (turnKey && prevSnapshot && prevSnapshot.turnKey === turnKey) {
+      const present = new Set(deliverables.map((d) => normalizePathKey(d.absPath)))
+      for (const prev of prevSnapshot.deliverables) {
+        const key = normalizePathKey(prev.absPath)
+        if (present.has(key)) continue
+        let exists = false
+        try {
+          exists = fs.existsSync(prev.absPath)
+        } catch {
+          exists = false
+        }
+        if (exists) continue
+        if (!iconMap[prev.iconKey] && prevSnapshot.icons[prev.iconKey]) {
+          iconMap[prev.iconKey] = prevSnapshot.icons[prev.iconKey]
+        }
+        deliverables.push({ ...prev, missing: true })
+        present.add(key)
+      }
+    }
+
+    const nextSignature = computeDeliverablesSignature(deliverables, historyDeliverables)
+    const didChangeConfirmed =
+      Boolean(options.notifyOnDiff) &&
+      Boolean(cachedConfirmed) &&
+      cachedConfirmed!.signature !== nextSignature
+
+    const snapshot: DeliverablesSnapshot = {
+      workspaceId: target.workspaceId,
+      workspaceName: target.workspaceName,
+      workspacePath: target.workspacePath,
+      intent: chosenRanked?.intent ?? histRanked?.intent ?? 'general',
+      turnScope:
+        deliverables.length === 0 && historyDeliverables.length === 0 && allOtherRaw.length === 0
+          ? 'empty'
+          : effectiveTurnScope,
+      userPrompt: chosenGroup?.userPrompt || collected.userPrompt,
+      conversationId: collected.conversationId || null,
+      deliverables,
+      historyDeliverables,
+      others,
+      otherCount: allOtherRaw.length,
+      icons: iconMap,
+      settings: panelSettings,
+      integration,
+      updatedAtMs: Date.now(),
+      ...(turnKey ? { turnKey } : {}),
+      ...(didChangeConfirmed ? { refreshedNotice: true } : {})
+    }
+
+    confirmedByWorkspace.set(wsKey, { snapshot, signature: nextSignature })
+    latestSnapshot = snapshot
+    writeWorkspaceIndex(target.workspacePath, snapshot)
+    await updateStatusBar(snapshot)
+    return snapshot
+  }
+
+  async function updateStatusBar(snapshot: DeliverablesSnapshot): Promise<void> {
+    if (!orca.host.has('statusBar.update')) return
+    const curCount = snapshot.deliverables.length
+    const totalCount = curCount + snapshot.historyDeliverables.length
+    const isEn = snapshot.settings.language === 'en'
+    try {
+      await orca.host.call('statusBar.update', {
+        id: STATUS_ITEM_ID,
+        text: totalCount > 0 ? (isEn ? `Deliverables ${totalCount}` : `交付物 ${totalCount}`) : isEn ? 'Deliverables' : '交付物',
+        tone: curCount > 0 ? 'accent' : 'neutral',
+        tooltip:
+          totalCount > 0
+            ? `${snapshot.workspaceName}: ${curCount} ${isEn ? 'current' : '当前'} / ${snapshot.historyDeliverables.length} ${isEn ? 'history' : '历史'}`
+            : isEn
+              ? 'Deliverables — No deliverables yet'
+              : '交付物 — 暂无交付物'
+      })
+    } catch {
+      // ignore if host lacks statusBar.update
+    }
+  }
+
+  async function openDeliverable(input: { absPath: string; relPath: string; mode?: OpenMode }): Promise<{
+    ok: boolean
+    openedWith: 'orca' | 'system' | 'reveal'
+    message?: string
+  }> {
+    const absPath = path.resolve(input.absPath)
+    if (!fs.existsSync(absPath)) {
+      return { ok: false, openedWith: 'system', message: '文件不存在或已被移动' }
+    }
+
+    if (input.mode === 'reveal') {
+      const res = await revealInFileManager(absPath)
+      return res.message
+        ? { ok: res.ok, openedWith: 'reveal', message: res.message }
+        : { ok: res.ok, openedWith: 'reveal' }
+    }
+
+    const effectiveMode: 'orca' | 'system' =
+      input.mode === 'system' ? 'system' : 'orca'
+    const target = await resolveWorkspaceTarget(orca)
+    const insideWs = isInsideWorkspace(target.workspacePath, absPath)
+    const relForOrca = target.workspacePath ? path.relative(target.workspacePath, absPath) : input.relPath
+
+    if (effectiveMode === 'orca') {
+      if (!target.workspaceId || !insideWs) {
+        return { ok: false, openedWith: 'orca', message: '该文件不在当前工作区内，请改用「默认应用打开」' }
+      }
+      try {
+        await orca.host.call('editor.open', {
+          workspaceId: target.workspaceId,
+          path: relForOrca.replace(/\\/g, '/')
+        })
+        return { ok: true, openedWith: 'orca' }
+      } catch (err) {
+        return {
+          ok: false,
+          openedWith: 'orca',
+          message: err instanceof Error ? err.message : '在 Orca 中打开失败'
+        }
+      }
+    }
+
+    const sysRes = await openWithOsDefault(absPath)
+    return sysRes.message
+      ? { ok: sysRes.ok, openedWith: 'system', message: sysRes.message }
+      : { ok: sysRes.ok, openedWith: 'system' }
+  }
+
+  orca.panels.handle('deliverables.scan', async (input) =>
+    scanWorkspace(input?.workspaceId, input?.theme || lastThemeMode, {
+      forceRefresh: input?.forceRefresh === true,
+      notifyOnDiff: input?.forceRefresh === true
+    })
+  )
+
+  orca.panels.handle('deliverables.open', async (input) => openDeliverable(input))
+
+  orca.panels.handle('deliverables.copyPath', async (input) => {
+    try {
+      await copyTextToClipboard(input.absPath)
+      return { ok: true }
+    } catch {
+      return { ok: false }
+    }
+  })
+
+  orca.panels.handle('deliverables.updateSettings', async (input) => {
+    for (const [key, val] of Object.entries(input || {})) {
+      if (val !== undefined) {
+        await orca.settings.set(key, val as import('orca/worker').JsonValue)
+      }
+    }
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+    orca.panels.post('deliverables.updated', snap)
+    return { ok: true, settings: snap.settings }
+  })
+
+  orca.panels.handle('deliverables.toggleHook', async (input) => {
+    try {
+      const integration = setChatIntegrationEnabled({
+        pluginRoot: getPluginRoot(),
+        enable: Boolean(input.enable),
+        homeDir: os.homedir()
+      })
+      if (latestSnapshot) {
+        latestSnapshot = { ...latestSnapshot, integration, updatedAtMs: Date.now() }
+        orca.panels.post('deliverables.updated', latestSnapshot)
+      }
+      return { ok: true, integration }
+    } catch (err) {
+      return {
+        ok: false,
+        integration: getIntegrationStatus(os.homedir()),
+        error: err instanceof Error ? err.message : String(err)
+      }
+    }
+  })
+
+  orca.events.on('workspace.changed', async () => {
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false })
+    orca.panels.post('deliverables.updated', snap)
+  })
+
+  orca.events.on('agent.status.changed', async (ev) => {
+    const state = String(ev.state || '').toLowerCase()
+    const wsId = ev.workspaceId || undefined
+    if (BUSY_AGENT_STATES.has(state)) {
+      if (wsId) busyWorkspaces.add(wsId)
+      return
+    }
+    if (COMPLETED_AGENT_STATES.has(state)) {
+      if (wsId) busyWorkspaces.delete(wsId)
+      const snap = await scanWorkspace(wsId, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
+      orca.panels.post('deliverables.updated', snap)
+    }
+  })
+
+  orca.commands.register('deliverables.openPanel', async () => {
+    await openSidebarPanel()
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false })
+    orca.panels.post('deliverables.updated', snap)
+    return `Deliverables: ${snap.deliverables.length}`
+  })
+
+  orca.commands.register('deliverables.refresh', async () => {
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
+    orca.panels.post('deliverables.updated', snap)
+    return `Refreshed ${snap.deliverables.length}`
+  })
+
+  orca.commands.register('deliverables.openTop', async () => {
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false })
+    const top = snap.deliverables[0] || snap.historyDeliverables[0]
+    if (!top) return 'No deliverables found'
+    const mode = snap.settings.filenameClickMode === 'orca' ? 'orca' : 'system'
+    const res = await openDeliverable({ absPath: top.absPath, relPath: top.relPath, mode })
+    return res.ok ? `Opened ${top.name}` : (res.message || 'Failed to open')
+  })
+
+  orca.settings.onDidChange(async () => {
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+    orca.panels.post('deliverables.updated', snap)
+  })
+}

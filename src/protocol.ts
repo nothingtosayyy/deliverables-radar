@@ -1,0 +1,76 @@
+import type { ClassifiedDeliverable, IntentKind } from './core/classifier.mjs'
+
+export type OpenMode = 'auto' | 'orca' | 'system' | 'reveal'
+export type FilenameClickMode = 'system' | 'orca'
+export type PluginLanguage = 'auto' | 'zh-CN' | 'en'
+
+export interface DeliverableViewItem extends ClassifiedDeliverable {
+  iconKey: string
+}
+
+export interface IntegrationStatus {
+  hooksPath: string
+  rulePath: string
+  hookInstalled: boolean
+  ruleInstalled: boolean
+  qoderSettingsPath?: string
+  qoderMcpPath?: string
+  qoderHookInstalled?: boolean
+  qoderMcpInstalled?: boolean
+  installedAgents?: string[]
+}
+
+export interface PanelSettingsState {
+  showOtherDeliverables: boolean
+  language: PluginLanguage
+  filenameClickMode: FilenameClickMode
+}
+
+export interface DeliverablesSnapshot {
+  workspaceId: string | null
+  workspaceName: string
+  workspacePath: string | null
+  intent: IntentKind
+  turnScope: 'current' | 'recent_session' | 'workspace_recent' | 'empty'
+  userPrompt: string
+  conversationId: string | null
+  deliverables: DeliverableViewItem[]
+  historyDeliverables: DeliverableViewItem[]
+  others: DeliverableViewItem[]
+  otherCount: number
+  icons: Record<string, string>
+  settings: PanelSettingsState
+  integration: IntegrationStatus
+  updatedAtMs: number
+  refreshedNotice?: boolean
+  turnKey?: string
+}
+
+declare module 'orca' {
+  interface PluginRequests {
+    'deliverables.scan': {
+      input?: { workspaceId?: string; theme?: 'light' | 'dark'; forceRefresh?: boolean }
+      output: DeliverablesSnapshot
+    }
+    'deliverables.open': {
+      input: { absPath: string; relPath: string; mode?: OpenMode }
+      output: { ok: boolean; openedWith: 'orca' | 'system' | 'reveal'; message?: string }
+    }
+    'deliverables.copyPath': {
+      input: { absPath: string }
+      output: { ok: boolean }
+    }
+    'deliverables.updateSettings': {
+      input: Partial<PanelSettingsState>
+      output: { ok: boolean; settings: PanelSettingsState }
+    }
+    'deliverables.toggleHook': {
+      input: { enable: boolean }
+      output: { ok: boolean; integration: IntegrationStatus; error?: string }
+    }
+  }
+
+  interface PluginPanelEvents {
+    'deliverables.updated': DeliverablesSnapshot
+  }
+}
