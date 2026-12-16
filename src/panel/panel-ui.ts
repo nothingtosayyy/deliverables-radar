@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.19'
+const PLUGIN_VERSION = '0.1.20'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
@@ -452,16 +452,21 @@ function App() {
     async (opts: { modeOverride?: 'light' | 'dark'; forceRefresh?: boolean; notifyToast?: boolean; switching?: boolean } = {}) => {
       const seq = scanSeqRef.current + 1
       scanSeqRef.current = seq
-      setIsScanning(true)
-      if (opts.switching) {
-        setIsSwitching(true)
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => setTimeout(resolve, 0))
-        })
+      const shell = shellRef.current
+      if (shell) {
+        shell.classList.add('dr-loading-active')
+        shell.classList.toggle('dr-switching-active', Boolean(opts.switching))
       }
+      setIsScanning(true)
+      if (opts.switching) setIsSwitching(true)
       setScanIssue(null)
       const finish = () => {
         if (seq !== scanSeqRef.current) return
+        const currentShell = shellRef.current
+        if (currentShell) {
+          currentShell.classList.remove('dr-loading-active')
+          currentShell.classList.remove('dr-switching-active')
+        }
         setIsScanning(false)
         setIsSwitching(false)
       }
@@ -561,6 +566,15 @@ function App() {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [refresh])
+
+  const loadingLabelRef = useRef<HTMLDivElement | null>(null)
+    useEffect(() => {
+    // Keep the loading label text synced with switching/scanning state without waiting for a render.
+    const el = loadingLabelRef.current
+    if (!el) return
+    const text = el.querySelector('.dr-loading-text')
+    if (text) text.textContent = isSwitching ? t.switching : t.scanning
+  }, [isSwitching, isScanning, t])
 
   const dismissGuide = useCallback(() => {
     setGuideDismissed(true)
@@ -845,7 +859,10 @@ function App() {
     { theme: neutralTheme, mode: themeMode },
     h(
       'div',
-      { className: 'dr-shell', ref: shellRef },
+      {
+        className: `dr-shell${isScanning ? ' dr-loading-active' : ''}${isSwitching ? ' dr-switching-active' : ''}`,
+        ref: shellRef
+      },
       h(
         'header',
         { className: 'dr-header' },
@@ -1208,18 +1225,25 @@ function App() {
             h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, `v${PLUGIN_VERSION}`)
           )
         : null,
-      isScanning
-        ? h(
-            'div',
-            { className: 'dr-loading-overlay', role: 'status', 'aria-live': 'polite' },
-            h(
-              'div',
-              { className: 'dr-loading-box' },
-              h('span', { className: 'dr-spinner dr-spinner-lg', 'aria-hidden': 'true' }),
-              h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, isSwitching ? t.switching : t.scanning)
+      h(
+        'div',
+        {
+          className: 'dr-loading-overlay',
+          role: 'status',
+          'aria-live': 'polite',
+          'aria-hidden': isScanning ? 'false' : 'true'
+        },
+        h(
+          'div',
+          { className: 'dr-loading-box' },
+          h('span', { className: 'dr-spinner dr-spinner-lg', 'aria-hidden': 'true' }),
+          h('div', { ref: loadingLabelRef },
+            h(Text, { type: 'supporting', size: 'sm', color: 'secondary' },
+              h('span', { className: 'dr-loading-text' }, isSwitching ? t.switching : t.scanning)
             )
           )
-        : null,
+        )
+      ),
       activeTab === 'settings' && aboutOpen
         ? h(
             'div',

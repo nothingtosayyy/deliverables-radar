@@ -200,13 +200,16 @@
       position: absolute;
       inset: 0;
       z-index: 35;
-      display: flex;
+      display: none;
       align-items: center;
       justify-content: center;
       background: color-mix(in srgb, var(--orca-background, #ffffff) 55%, transparent);
       backdrop-filter: blur(1.5px);
       pointer-events: none;
-      animation: drLoadingFade 0.15s ease;
+      animation: drLoadingFade 0.12s ease;
+    }
+    .dr-shell.dr-loading-active .dr-loading-overlay {
+      display: flex;
     }
     .dr-loading-box {
       display: flex;
