@@ -163,6 +163,62 @@ function extractTranscriptCwd(content) {
   return null
 }
 
+function findPreferredTranscriptFast(sessionId, homeDir) {
+  const sid = String(sessionId || '').trim()
+  if (!sid) return null
+  const tryFile = (transcriptPath, conversationId, agentId, format) => {
+    try {
+      const st = fs.statSync(transcriptPath)
+      if (!st.isFile()) return null
+      return { transcriptPath, conversationId, mtimeMs: st.mtimeMs, agentId, format }
+    } catch {
+      return null
+    }
+  }
+  // Antigravity: brain/<conversationId>/transcript.jsonl and agy-sessions/<slot>/brain/<conversationId>/...
+  const legacyRoots = getDefaultSessionRoots(homeDir)
+  for (const root of legacyRoots) {
+    const direct = path.join(root, 'brain', sid, '.system_generated', 'logs', 'transcript.jsonl')
+    const hit = tryFile(direct, sid, 'antigravity', 'auto')
+    if (hit) return hit
+    let slots = []
+    try {
+      slots = fs.readdirSync(root, { withFileTypes: true })
+    } catch {
+      slots = []
+    }
+    for (const slot of slots) {
+      if (!slot.isDirectory()) continue
+      const p = path.join(root, slot.name, 'brain', sid, '.system_generated', 'logs', 'transcript.jsonl')
+      const slotHit = tryFile(p, sid, 'antigravity', 'auto')
+      if (slotHit) return slotHit
+    }
+  }
+  // Claude / Qoder / Qoder CN / CodeBuddy style projects
+  const projectRoots = [
+    [path.join(homeDir, '.qoder', 'projects'), 'qoder', 'claude-jsonl'],
+    [path.join(homeDir, '.qoder-cn', 'projects'), 'qoder-cn', 'claude-jsonl'],
+    [path.join(homeDir, '.claude', 'projects'), 'claude', 'claude-jsonl'],
+    [path.join(homeDir, '.codebuddy', 'projects'), 'codebuddy', 'claude-jsonl'],
+    [path.join(homeDir, '.qwen', 'projects'), 'qwen-code', 'auto'],
+    [path.join(homeDir, '.qwen-code', 'projects'), 'qwen-code', 'auto']
+  ]
+  for (const [projectsRoot, agentId, format] of projectRoots) {
+    let dirs = []
+    try {
+      dirs = fs.readdirSync(projectsRoot, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const dir of dirs) {
+      if (!dir.isDirectory()) continue
+      const hit = tryFile(path.join(projectsRoot, dir.name, `${sid}.jsonl`), sid, agentId, format)
+      if (hit) return hit
+    }
+  }
+  return null
+}
+
 export function findMatchingTranscript(workspacePath, options = {}) {
   if (!workspacePath) return null
   if (options.transcriptPath && fs.existsSync(options.transcriptPath)) {
@@ -186,6 +242,17 @@ export function findMatchingTranscript(workspacePath, options = {}) {
     }
   }
   const homeDir = options.home || os.homedir()
+  const useDefaultDiscovery = !options.sessionRoots && !options.qoderRoots
+  if (useDefaultDiscovery && Array.isArray(options.preferredSessionIds) && options.preferredSessionIds.length > 0) {
+    for (const sid of options.preferredSessionIds) {
+      const fast = findPreferredTranscriptFast(sid, homeDir)
+      if (fast) return fast
+    }
+    const fastSupported = ['antigravity', 'qoder', 'qoder-cn', 'claude', 'codebuddy', 'qwen-code'].includes(
+      String(options.preferredProvider || '').toLowerCase()
+    )
+    if (options.requirePreferredSession && fastSupported) return null
+  }
   const roots = options.sessionRoots || getDefaultSessionRoots(homeDir)
   const maxCandidates = options.maxCandidates || 24
   const wsNorm = normalizePathKey(workspacePath)
@@ -239,6 +306,8 @@ export function findMatchingTranscript(workspacePath, options = {}) {
         .filter((item) => item.conversationId && String(item.conversationId).toLowerCase() === target)
         .sort((a, b) => b.mtimeMs - a.mtimeMs)[0]
       if (match) return match
+      const fast = findPreferredTranscriptFast(sid, homeDir)
+      if (fast) return fast
     }
   }
   if (options.requirePreferredSession) return null
@@ -1290,7 +1359,8 @@ export function collectCandidateFiles(params) {
           home: params.home,
           transcriptPath: params.transcriptPath,
           preferredSessionIds: params.preferredSessionIds,
-          requirePreferredSession: params.requirePreferredSession
+          requirePreferredSession: params.requirePreferredSession,
+          preferredProvider: params.preferredProvider
         })
       : null
   const turn = transcriptMatch
@@ -1518,6 +1588,7 @@ export function collectDeliverableTurnGroups(params) {
     inProgress: Boolean(parsed?.inProgress),
     userPrompt: groups[0]?.userPrompt || '',
     finalResponseText: groups[0]?.finalResponseText || '',
-    groups
+    groups,
+    workspaceFiles: wsFiles
   }
 }

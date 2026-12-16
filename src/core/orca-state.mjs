@@ -4,6 +4,30 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
+const infoCache = new Map()
+const profileDbCache = new Map()
+
+function fileStamps(files) {
+  return files
+    .map((file) => {
+      try {
+        const st = fs.statSync(file)
+        return `${file}:${st.mtimeMs}:${st.size}`
+      } catch {
+        return `${file}:0`
+      }
+    })
+    .join('|')
+}
+
+function findProfileStateDbCached(base) {
+  const cached = profileDbCache.get(base)
+  if (cached && fs.existsSync(cached)) return cached
+  if (cached) profileDbCache.delete(base)
+  const found = findProfileStateDb(base)
+  if (found) profileDbCache.set(base, found)
+  return found
+}
 
 function loadSqlite() {
   try {
@@ -81,9 +105,13 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
 
   for (const base of bases) {
     if (!base) continue
-    const profileDb = options.profileDb || findProfileStateDb(base)
+    const profileDb = options.profileDb || findProfileStateDbCached(base)
     const domainDb = options.domainDb || path.join(base, 'agent-session-domain.db')
     if (!profileDb || !fs.existsSync(profileDb)) continue
+    const stamps = fileStamps([profileDb, `${profileDb}-wal`, domainDb, `${domainDb}-wal`])
+    const cacheKey = `${base}|${workspaceId}`
+    const cachedInfo = infoCache.get(cacheKey)
+    if (cachedInfo && cachedInfo.stamps === stamps) return cachedInfo.info
 
     let payload = null
     const activeTabMap = {}
@@ -152,12 +180,14 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
       }
     }
 
-    return {
+    const info = {
       tabId,
       key: `${workspaceKey}|${tabId}|${providerSessionId || ''}`,
       provider,
       providerSessionId
     }
+    infoCache.set(cacheKey, { stamps, info })
+    return info
   }
   return null
 }

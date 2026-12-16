@@ -301,6 +301,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let latestSnapshot: DeliverablesSnapshot | null = null
   let lastThemeMode: 'light' | 'dark' = 'dark'
   const confirmedByWorkspace = new Map<string, { snapshot: DeliverablesSnapshot; signature: string }>()
+  let cachedPollWorkspaceId: string | null = null
   const busyWorkspaces = new Set<string>()
 
   function attachIcons(
@@ -384,7 +385,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       onlyCompletedTurns: true,
       extraExcludes: settings.extraExcludedGlobs,
       preferredSessionIds,
-      requirePreferredSession: Boolean(activeSession?.providerSessionId)
+      requirePreferredSession: Boolean(activeSession?.providerSessionId),
+      preferredProvider: activeSession?.provider || ''
     })
 
     if (collected.inProgress && cachedConfirmed && !options.forceRefresh) {
@@ -415,7 +417,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     }
 
-    const wsAll = scanWorkspaceFiles(target.workspacePath, { extraExcludes: settings.extraExcludedGlobs })
+    cachedPollWorkspaceId = target.workspaceId
+    const wsAll =
+      collected.workspaceFiles ||
+      scanWorkspaceFiles(target.workspacePath, { extraExcludes: settings.extraExcludedGlobs })
     const currentKeys = new Set((chosenRanked?.items || []).map((x) => normalizePathKey(x.absPath)))
     const historyCandidates = wsAll
       .filter((f) => !currentKeys.has(normalizePathKey(f.absPath)))
@@ -598,8 +603,13 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('deliverables.open', async (input) => openDeliverable(input))
 
   orca.panels.handle('deliverables.sessionSignature', async () => {
-    const target = await resolveWorkspaceTarget(orca)
-    const info = getActiveSessionInfo(target.workspaceId, { home: os.homedir() })
+    let wsId = cachedPollWorkspaceId || latestSnapshot?.workspaceId || null
+    if (!wsId) {
+      const target = await resolveWorkspaceTarget(orca)
+      wsId = target.workspaceId
+      cachedPollWorkspaceId = wsId
+    }
+    const info = getActiveSessionInfo(wsId, { home: os.homedir() })
     return { signature: info?.key || '' }
   })
 
