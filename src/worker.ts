@@ -598,8 +598,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('deliverables.open', async (input) => openDeliverable(input))
 
   orca.panels.handle('deliverables.sessionSignature', async () => {
-    const wsId = latestSnapshot?.workspaceId
-    const info = getActiveSessionInfo(wsId, { home: os.homedir() })
+    const target = await resolveWorkspaceTarget(orca)
+    const info = getActiveSessionInfo(target.workspaceId, { home: os.homedir() })
     return { signature: info?.key || '' }
   })
 
