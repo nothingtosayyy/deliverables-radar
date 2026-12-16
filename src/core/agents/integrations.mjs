@@ -18,7 +18,7 @@ function nodeSpec() {
 }
 
 function shellCommandFor(pluginRoot, scriptName) {
-  const script = path.join(pluginRoot, 'src', scriptName)
+  const script = path.join(pluginRoot, 'src', 'entries', scriptName)
   const { bin, isNodeBinary } = nodeSpec()
   const nodeBin = isNodeBinary ? `"${bin}"` : 'node'
   return `${nodeBin} "${script}"`
@@ -178,7 +178,7 @@ function existsAny(home, rels) {
 function additionalTargets(pluginRoot) {
   const scriptName = 'qoder-hook-bridge.mjs'
   const hookCommand = () => shellCommandFor(pluginRoot, scriptName)
-  const mcpScript = path.join(pluginRoot, 'src', 'mcp-server.mjs')
+  const mcpScript = path.join(pluginRoot, 'src', 'entries', 'mcp-server.mjs')
   const { bin } = nodeSpec()
   return [
     {

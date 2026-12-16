@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { assert, test } from 'orca/testing'
-import { getActiveSessionInfo } from './core/orca-state.mjs'
+import { getActiveSessionInfo } from '../src/core/orca-state.mjs'
 
 test('reads active chat tab and maps it to the provider session id from profile parts', () => {
   const fakeBase = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-orca-state-'))

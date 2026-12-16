@@ -1,0 +1,28 @@
+# 安全策略
+
+Deliverables Radar 是一个本地运行的 Orca 插件：文件扫描、会话解析、卡片生成与配置写入都在本机完成，不会上传文件或账号凭据。
+
+## 报告安全问题
+
+如果你发现安全问题（例如配置合并可能破坏用户文件、路径穿越、凭据泄露或恶意输入处理问题），请不要在公开 Issue 中披露细节：
+
+- 使用本仓库 GitHub Security 页面的 **Report a vulnerability**（Private vulnerability reporting）私下报告；或
+- 如该功能不可用，请提交一个不含敏感细节的 Issue，说明希望私下联系。
+
+报告时请尽量包含：
+
+- 受影响的版本（`orca-plugin.json` 中的 `version`）
+- 复现步骤与最小示例
+- 可能的影响范围
+
+我们会在确认后尽快修复，并在可行时通过新版本发布说明致谢（如你愿意）。
+
+## 支持的版本
+
+仅对 `main` 分支及最新发布版本提供安全修复。
+
+## 本地权限说明
+
+- 插件在 Orca 中以 `trusted-worker` 运行，只在用户主动开启「对话末尾自动生成卡片」时写入各 Agent 配置。
+- 写入前会生成 `*.bak-deliverables` 备份，并只合并/移除 `deliverables-radar` 自己的键。
+- 索引与中间状态存放在 `~/.orca/deliverables-radar/`。

@@ -4,7 +4,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { assert, test } from 'orca/testing'
-import { collectDeliverableTurnGroups } from './core/collector.mjs'
+import { collectDeliverableTurnGroups } from '../src/core/collector.mjs'
 
 function jsonl(rows) {
   return rows.map((r) => JSON.stringify(r)).join('\n')

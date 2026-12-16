@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
-import { collectDeliverableTurnGroups, findMatchingTranscript } from './core/collector.mjs'
-import { classifyAndRankDeliverables } from './core/classifier.mjs'
-import { renderDeliverablesHtml } from './core/card-html.mjs'
+import { collectDeliverableTurnGroups, findMatchingTranscript } from '../src/core/collector.mjs'
+import { classifyAndRankDeliverables } from '../src/core/classifier.mjs'
+import { renderDeliverablesHtml } from '../src/core/card-html.mjs'
 
 function writeQoderSession(dir, id, cwd, lines) {
   fs.mkdirSync(dir, { recursive: true })

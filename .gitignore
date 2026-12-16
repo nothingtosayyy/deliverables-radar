@@ -1,2 +1,9 @@
 node_modules/
 .orca/
+*.tmp
+*.tmp.*
+tmp/
+.tmp/
+*.log
+*-check.png
+*-preview.png

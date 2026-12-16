@@ -3,20 +3,20 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
-import { classifyAndRankDeliverables, detectIntent, formatBytes } from './core/classifier.mjs'
+import { classifyAndRankDeliverables, detectIntent, formatBytes } from '../src/core/classifier.mjs'
 import {
   extractCleanUserPrompt,
   collectCandidateFiles,
   collectDeliverableTurnGroups,
   findMatchingTranscript,
   parseLatestDeliverableTurn
-} from './core/collector.mjs'
-import { emitChatVisualCard, renderDeliverablesHtml } from './core/card-html.mjs'
+} from '../src/core/collector.mjs'
+import { emitChatVisualCard, renderDeliverablesHtml } from '../src/core/card-html.mjs'
 import {
   setChatIntegrationEnabled,
   getIntegrationStatus
-} from './core/hook-installer.mjs'
-import { OrcaIconThemeResolver } from './core/icon-theme.mjs'
+} from '../src/core/hook-installer.mjs'
+import { OrcaIconThemeResolver } from '../src/core/icon-theme.mjs'
 
 test('prioritizes docx deliverable over python build scripts for report prompts', () => {
   assert.equal(detectIntent('帮我生成第六章软件需求预研报告 docx'), 'doc_report')
@@ -294,7 +294,7 @@ test('mcp server responds to initialize, tools/list, and deliverables_summarize'
       }
     ].map((m) => JSON.stringify(m)).join('\n') + '\n'
 
-    const stdout = execFileSync(process.execPath, [path.resolve('src/mcp-server.mjs')], {
+    const stdout = execFileSync(process.execPath, [path.resolve('src/entries/mcp-server.mjs')], {
       input: requests,
       encoding: 'utf8',
       env: { ...process.env, ORCA_CHAT_SCRATCH_DIR: scratchDir }
@@ -330,7 +330,7 @@ test('hook-bridge emits injectSteps without metadata and omits external config r
       ...process.env,
       ORCA_CHAT_SCRATCH_DIR: path.join(artDir, 'scratch')
     }
-    const preOut = execFileSync(process.execPath, [path.resolve('src/hook-bridge.mjs')], {
+    const preOut = execFileSync(process.execPath, [path.resolve('src/entries/hook-bridge.mjs')], {
       input: JSON.stringify({
         hookEventName: 'PreInvocation',
         invocationNum: 0,
@@ -344,7 +344,7 @@ test('hook-bridge emits injectSteps without metadata and omits external config r
     assert.equal(preOut.trim(), '{}')
 
     // Simulate a command that mentions an external file in hooks.json while the workspace has a deliverable created
-    const postOut = execFileSync(process.execPath, [path.resolve('src/hook-bridge.mjs')], {
+    const postOut = execFileSync(process.execPath, [path.resolve('src/entries/hook-bridge.mjs')], {
       input: JSON.stringify({
         hookEventName: 'PostInvocation',
         invocationNum: 0,
@@ -597,7 +597,7 @@ test('qoder integration merges hook and MCP server without clobbering existing c
     const mcpAfter = JSON.parse(fs.readFileSync(mcpPath, 'utf8'))
     assert.ok(mcpAfter.mcpServers.existing)
     assert.ok(mcpAfter.mcpServers['deliverables-radar'])
-    assert.ok(mcpAfter.mcpServers['deliverables-radar'].args[0].endsWith(path.join('src', 'mcp-server.mjs')))
+    assert.ok(mcpAfter.mcpServers['deliverables-radar'].args[0].endsWith(path.join('src', 'entries', 'mcp-server.mjs')))
 
     const disabled = setChatIntegrationEnabled({ pluginRoot: fakeHome, enable: false, homeDir: fakeHome })
     assert.equal(disabled.hookInstalled, false)

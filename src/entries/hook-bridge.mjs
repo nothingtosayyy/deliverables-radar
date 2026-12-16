@@ -2,10 +2,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { classifyAndRankDeliverables } from './core/classifier.mjs'
-import { collectCandidateFiles } from './core/collector.mjs'
-import { emitChatVisualCard } from './core/card-html.mjs'
-import { getDeliverablesIndexDir } from './core/hook-installer.mjs'
+import { classifyAndRankDeliverables } from '../core/classifier.mjs'
+import { collectCandidateFiles } from '../core/collector.mjs'
+import { emitChatVisualCard } from '../core/card-html.mjs'
+import { getDeliverablesIndexDir } from '../core/hook-installer.mjs'
 
 function readStdin() {
   return new Promise((resolve) => {

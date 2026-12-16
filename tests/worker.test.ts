@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import * as main from './worker'
+import * as main from '../src/entries/worker'
 
 test('separates current session vs history deliverables, freezes during working, and opens in Orca', async () => {
   const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-ws-'))

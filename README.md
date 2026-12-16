@@ -5,10 +5,11 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.14-2563eb?style=flat-square" alt="version 0.1.9" />
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.18-2563eb?style=flat-square" alt="version 0.1.18" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
-  <img src="https://img.shields.io/badge/tests-27%20passed-16a34a?style=flat-square" alt="tests 27 passed" />
-  <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" />
+  <img src="https://img.shields.io/badge/tests-31%20passed-16a34a?style=flat-square" alt="tests 31 passed" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" /></a>
 </p>
 
 **Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、网页和图片整理出来，收进右侧「交付物」面板，并在对话末尾生成可点击的交付物卡片。过程脚本、临时文件和源码模块默认折叠，不再淹没真正的成果。
@@ -108,13 +109,37 @@ orca plugin test . --json
 orca plugin check . --json
 orca plugin dev load .
 node scripts/probe-agents.mjs
+node scripts/check-repo.mjs
 ```
 
-`scripts/probe-agents.mjs` 为只读探测脚本，可查看本机各 agent 的会话目录、格式与解析出的轮次数。
+`scripts/probe-agents.mjs` 为只读探测脚本，可查看本机各 agent 的会话目录、格式与解析出的轮次数；`scripts/check-repo.mjs` 用于校验清单、README 资源引用与仓库临时文件。
+
+### 仓库结构
+
+```text
+src/entries/   运行入口（worker、MCP server、hook bridge）
+src/panel/     右侧栏面板 UI 与 HTML
+src/shared/    面板与 worker 共享协议
+src/core/      分类、会话解析、卡片生成、Agent 适配与集成写入
+src/vendor/    随包打包的 Astryx / Citation 组件
+tests/         单元与回归测试
+scripts/       探测与仓库检查脚本
+docs/          更新记录
+assets/        图标、截图与 README 视觉素材
+```
+
+## 参与贡献
+
+欢迎提交 Issue 与 Pull Request：
+
+- 参与开发前请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)
+- 行为准则见 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
+- 安全问题请按 [SECURITY.md](./SECURITY.md) 私下报告，不要公开披露细节
+- 提交前请运行 `orca plugin check . --json`、`orca plugin test . --json` 与 `node scripts/check-repo.mjs`
 
 ## 更新记录
 
-版本变更见 [更新记录.md](./更新记录.md)。每次产品改动递增 patch 版本号。
+版本变更见 [docs/更新记录.md](./docs/更新记录.md)。每次产品改动递增 patch 版本号。
 
 ## 开源许可
 

@@ -3,9 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { assert, test } from 'orca/testing'
-import { collectDeliverableTurnGroups } from './core/collector.mjs'
-import { AGENT_CATALOG } from './core/agents/catalog.mjs'
-import { discoverAgentTranscripts } from './core/agents/locator.mjs'
+import { collectDeliverableTurnGroups } from '../src/core/collector.mjs'
+import { AGENT_CATALOG } from '../src/core/agents/catalog.mjs'
+import { discoverAgentTranscripts } from '../src/core/agents/locator.mjs'
 
 test('catalog covers every Orca-supported agent id', () => {
   const expected = [

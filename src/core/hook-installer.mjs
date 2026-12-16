@@ -45,7 +45,7 @@ function nodeCommandSpec() {
 }
 
 function shellCommandFor(pluginRoot, scriptName) {
-  const script = path.join(pluginRoot, 'src', scriptName)
+  const script = path.join(pluginRoot, 'src', 'entries', scriptName)
   const { isNodeBinary, bin } = nodeCommandSpec()
   const nodeBin = isNodeBinary ? `"${bin}"` : 'node'
   return `${nodeBin} "${script}"`
@@ -238,7 +238,7 @@ function updateQoderStopHook(homeDir, opts) {
     const { bin } = nodeCommandSpec()
     settingsObj.mcpServers[HOOK_KEY] = {
       command: bin,
-      args: [path.join(opts.pluginRoot, 'src', 'mcp-server.mjs')]
+      args: [path.join(opts.pluginRoot, 'src', 'entries', 'mcp-server.mjs')]
     }
   } else {
     delete settingsObj.mcpServers[HOOK_KEY]
@@ -278,7 +278,7 @@ function updateQoderMcpServer(homeDir, opts) {
     const { bin } = nodeCommandSpec()
     mcpObj.mcpServers[HOOK_KEY] = {
       command: bin,
-      args: [path.join(opts.pluginRoot, 'src', 'mcp-server.mjs')]
+      args: [path.join(opts.pluginRoot, 'src', 'entries', 'mcp-server.mjs')]
     }
   } else {
     delete mcpObj.mcpServers[HOOK_KEY]
@@ -314,7 +314,7 @@ export function setChatIntegrationEnabled(opts) {
   }
 
   if (opts.enable) {
-    const hookScript = path.join(opts.pluginRoot, 'src', 'hook-bridge.mjs')
+    const hookScript = path.join(opts.pluginRoot, 'src', 'entries', 'hook-bridge.mjs')
     const isNodeBinary = path.basename(process.execPath).toLowerCase().startsWith('node')
     const nodeBin = isNodeBinary ? `"${process.execPath}"` : 'node'
     const cmd = `${nodeBin} "${hookScript}"`

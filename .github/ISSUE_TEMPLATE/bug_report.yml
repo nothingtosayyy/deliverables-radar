@@ -1,0 +1,63 @@
+name: Bug report
+description: 报告插件运行异常或解析结果不正确
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现的信息；如涉及安全或隐私，请勿在此公开敏感路径或凭据，改用 SECURITY.md 中的私下渠道。
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本
+      description: 见 orca-plugin.json 或面板「关于」
+      placeholder: "0.1.18"
+    validations:
+      required: true
+  - type: input
+    id: orca-version
+    attributes:
+      label: Orca 版本
+      placeholder: "1.4.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: 相关 Agent
+      options:
+        - Antigravity
+        - Qoder / Qoder CN
+        - Claude Code / CodeBuddy
+        - Codex
+        - Gemini CLI / Qwen Code
+        - OpenCode / ZCode
+        - Pi / OMP / Prime Agent
+        - Copilot / DSH
+        - 其他 / 不确定
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: "1. 打开工作区...\n2. 在顶栏切换会话...\n3. 右侧栏出现..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图（可选）
+      description: 可附上 `orca plugin logs local.deliverables-radar` 的脱敏输出或界面截图
+      render: text

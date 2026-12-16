@@ -22,19 +22,19 @@ import {
   useRef,
   useState,
   VStack
-} from './vendor/astryx.mjs'
-import { Citation } from './vendor/citation.mjs'
+} from '../vendor/astryx.mjs'
+import { Citation } from '../vendor/citation.mjs'
 import type {
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
   OpenMode,
   PluginLanguage
-} from './protocol'
+} from '../shared/protocol'
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.14'
+const PLUGIN_VERSION = '0.1.18'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
@@ -130,6 +130,7 @@ const I18N = {
     collapseTip: '折叠分类',
     expandTip: '展开分类',
     scanning: '正在扫描...',
+    switching: '正在切换会话...',
     searchLabel: '搜索文件',
     searchPlaceholder: '搜索或粘贴路径快速定位...',
     currentSectionTitle: '当前轮次交付物',
@@ -152,6 +153,10 @@ const I18N = {
     copyFailed: '复制路径失败',
     locatedToast: (name: string) => `已高亮定位：${name}`,
     locateNotFound: '未在当前交付物列表中匹配到剪贴板文件',
+    scanTimeout: '扫描超时，右栏可能不是最新结果，请点击重试。',
+    scanFailed: (msg: string) => `扫描失败：${msg}`,
+    pollTimeout: '会话状态检测超时，切换会话可能延迟刷新。',
+    retry: '重试',
     refreshedToast: (n: number) => (n > 0 ? `交付物已更新（当前轮次 ${n} 项）` : '交付物已刷新'),
     currentEmptyHint: '当前轮次尚未产出新的交付物。',
     emptyTitle: '暂无交付物',
@@ -212,6 +217,7 @@ const I18N = {
     collapseTip: 'Collapse section',
     expandTip: 'Expand section',
     scanning: 'Scanning...',
+    switching: 'Switching session...',
     searchLabel: 'Search files',
     searchPlaceholder: 'Filter or paste path to locate...',
     currentSectionTitle: 'Current Turn',
@@ -234,6 +240,10 @@ const I18N = {
     copyFailed: 'Failed to copy path',
     locatedToast: (name: string) => `Highlighted: ${name}`,
     locateNotFound: 'No deliverable matched the clipboard path',
+    scanTimeout: 'Scan timed out. The sidebar may be stale — click Retry.',
+    scanFailed: (msg: string) => `Scan failed: ${msg}`,
+    pollTimeout: 'Session state check timed out. Switching sessions may refresh late.',
+    retry: 'Retry',
     refreshedToast: (n: number) => (n > 0 ? `Deliverables updated (${n} in current turn)` : 'Deliverables refreshed'),
     currentEmptyHint: 'No new deliverables confirmed in this turn yet.',
     emptyTitle: 'No deliverables yet',
@@ -361,11 +371,16 @@ function App() {
   const [currentCollapsed, setCurrentCollapsed] = useState<boolean>(false)
   const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(true)
   const [aboutOpen, setAboutOpen] = useState<boolean>(false)
+  const [isScanning, setIsScanning] = useState<boolean>(false)
+  const [isSwitching, setIsSwitching] = useState<boolean>(false)
+  const [scanIssue, setScanIssue] = useState<{ kind: 'timeout' | 'error'; detail?: string } | null>(null)
+  const [pollIssue, setPollIssue] = useState<boolean>(false)
 
   const shellRef = useRef<HTMLDivElement | null>(null)
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
   const lastSigRef = useRef<string>('')
   const lastAutoClipRef = useRef<string>('')
+  const scanSeqRef = useRef<number>(0)
 
   const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
 
@@ -433,18 +448,42 @@ function App() {
   )
 
   const refresh = useCallback(
-    async (opts: { modeOverride?: 'light' | 'dark'; forceRefresh?: boolean; notifyToast?: boolean } = {}) => {
+    async (opts: { modeOverride?: 'light' | 'dark'; forceRefresh?: boolean; notifyToast?: boolean; switching?: boolean } = {}) => {
+      const seq = scanSeqRef.current + 1
+      scanSeqRef.current = seq
+      const startedAt = Date.now()
+      setIsScanning(true)
+      if (opts.switching) setIsSwitching(true)
+      setScanIssue(null)
+      const finish = () => {
+        if (seq !== scanSeqRef.current) return
+        setIsScanning(false)
+        setIsSwitching(false)
+      }
       try {
-        const snap = (await window.orca.plugin.request('deliverables.scan', {
-          theme: opts.modeOverride || getOrcaThemeMode(),
-          forceRefresh: opts.forceRefresh === true
-        })) as DeliverablesSnapshot
+        const snap = (await window.orca.plugin.request(
+          'deliverables.scan',
+          {
+            theme: opts.modeOverride || getOrcaThemeMode(),
+            forceRefresh: opts.forceRefresh === true
+          },
+          { timeoutMs: 12000 }
+        )) as DeliverablesSnapshot
+        if (seq !== scanSeqRef.current) return
         applyIncomingSnapshot(snap, Boolean(opts.notifyToast))
+        setScanIssue(null)
       } catch (err) {
-        notify(err instanceof Error ? err.message : String(err), 'error')
+        if (seq !== scanSeqRef.current) return
+        const msg = err instanceof Error ? err.message : String(err)
+        const isTimeout = /timeout|timed out|超时/i.test(msg)
+        setScanIssue({ kind: isTimeout ? 'timeout' : 'error', detail: msg.slice(0, 160) })
+      } finally {
+        const remain = 200 - (Date.now() - startedAt)
+        if (remain > 0) setTimeout(finish, remain)
+        else finish()
       }
     },
-    [applyIncomingSnapshot, notify]
+    [applyIncomingSnapshot]
   )
 
   useEffect(() => {
@@ -471,12 +510,19 @@ function App() {
 
   useEffect(() => {
     let stopped = false
+    let inFlight = false
     let lastSignature: string | null = null
     const poll = async () => {
+      if (stopped || inFlight || document.hidden) return
+      inFlight = true
       try {
-        const res = (await window.orca.plugin.request('deliverables.sessionSignature', {})) as {
-          signature?: string
-        }
+        const res = (await window.orca.plugin.request(
+          'deliverables.sessionSignature',
+          {},
+          { timeoutMs: 2000 }
+        )) as { signature?: string }
+        if (stopped) return
+        setPollIssue(false)
         const sig = res?.signature || ''
         if (!sig) return
         if (lastSignature === null) {
@@ -485,19 +531,26 @@ function App() {
         }
         if (lastSignature !== sig) {
           lastSignature = sig
-          void refresh({ forceRefresh: true, notifyToast: false })
+          void refresh({ forceRefresh: true, notifyToast: false, switching: true })
         }
       } catch {
-        // ignore transient host errors
+        if (!stopped) setPollIssue(true)
+      } finally {
+        inFlight = false
       }
     }
+    const onVisibility = () => {
+      if (!document.hidden) void poll()
+    }
     void poll()
+    document.addEventListener('visibilitychange', onVisibility)
     const timer = setInterval(() => {
       if (!stopped) void poll()
-    }, 200)
+    }, 120)
     return () => {
       stopped = true
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [refresh])
 
@@ -855,6 +908,29 @@ function App() {
           h(Tab, { value: 'settings', label: t.tabSettings, panelId: 'dr-panel-settings' })
         )
       ),
+      scanIssue || pollIssue
+        ? h(
+            'div',
+            { className: 'dr-scan-status', role: 'status', 'aria-live': 'polite' },
+            h(
+              Text,
+              { type: 'supporting', size: 'xsm', color: 'secondary' },
+              scanIssue
+                ? scanIssue.kind === 'timeout'
+                  ? t.scanTimeout
+                  : t.scanFailed(scanIssue.detail || '')
+                : t.pollTimeout
+            ),
+            scanIssue
+              ? h(Button, {
+                  label: t.retry,
+                  variant: 'secondary',
+                  size: 'sm',
+                  onClick: () => void refresh({ forceRefresh: true, notifyToast: true })
+                })
+              : null
+          )
+        : null,
       toast
         ? h(
             'div',
@@ -1122,6 +1198,18 @@ function App() {
               onClick: () => setAboutOpen(true)
             } as Parameters<typeof Button>[0]),
             h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, `v${PLUGIN_VERSION}`)
+          )
+        : null,
+      isScanning
+        ? h(
+            'div',
+            { className: 'dr-loading-overlay', role: 'status', 'aria-live': 'polite' },
+            h(
+              'div',
+              { className: 'dr-loading-box' },
+              h('span', { className: 'dr-spinner dr-spinner-lg', 'aria-hidden': 'true' }),
+              h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, isSwitching ? t.switching : t.scanning)
+            )
           )
         : null,
       activeTab === 'settings' && aboutOpen

@@ -6,15 +6,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { classifyAndRankDeliverables, type ClassifiedDeliverable } from './core/classifier.mjs'
-import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from './core/collector.mjs'
-import { getActiveSessionInfo } from './core/orca-state.mjs'
+import { classifyAndRankDeliverables, type ClassifiedDeliverable } from '../core/classifier.mjs'
+import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from '../core/collector.mjs'
+import { getActiveSessionInfo } from '../core/orca-state.mjs'
 import {
   getDeliverablesIndexDir,
   getIntegrationStatus,
   setChatIntegrationEnabled
-} from './core/hook-installer.mjs'
-import { OrcaIconThemeResolver } from './core/icon-theme.mjs'
+} from '../core/hook-installer.mjs'
+import { OrcaIconThemeResolver } from '../core/icon-theme.mjs'
 import type {
   DeliverablesSnapshot,
   DeliverableViewItem,
@@ -22,7 +22,7 @@ import type {
   OpenMode,
   PanelSettingsState,
   PluginLanguage
-} from './protocol'
+} from '../shared/protocol'
 
 const execFileAsync = promisify(execFile)
 const PLUGIN_ID = 'deliverables-radar'
@@ -40,7 +40,7 @@ interface WorkerSettings extends PanelSettingsState {
 
 function getPluginRoot(): string {
   try {
-    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
   } catch {
     return process.cwd()
   }

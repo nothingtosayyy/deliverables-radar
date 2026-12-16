@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
-import { getIntegrationStatus, setChatIntegrationEnabled } from './core/hook-installer.mjs'
+import { getIntegrationStatus, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
 
 test('additional agent config writers merge and remove safely', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-agent-configs-'))

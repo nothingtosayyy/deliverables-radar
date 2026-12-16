@@ -3,11 +3,11 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.14",
+  "version": "0.1.18",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
-    "name": "Deliverables Radar Contributors"
+    "name": "Mulberry"
   },
   "license": "MIT",
   "cover": {
@@ -33,14 +33,14 @@
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
-  "main": "src/worker.ts",
+  "main": "src/entries/worker.ts",
   "contributes": {
     "panels": [
       {
         "id": "deliverables-radar",
         "title": "交付物",
         "icon": "package",
-        "entry": "src/panel.html",
+        "entry": "src/panel/panel.html",
         "ui": "html"
       }
     ],
@@ -89,7 +89,7 @@
         "name": "deliverables-radar",
         "command": "node",
         "args": [
-          "src/mcp-server.mjs"
+          "src/entries/mcp-server.mjs"
         ]
       }
     ],
