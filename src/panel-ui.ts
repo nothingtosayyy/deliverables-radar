@@ -34,10 +34,9 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.9'
+const PLUGIN_VERSION = '0.1.10'
 const PLUGIN_AUTHOR = 'Mulberry'
-// Fill in the repository URL once the GitHub repo is published.
-const GITHUB_REPO_URL = ''
+const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
 function makeIcon(paths: Array<{ tag: string; attrs: Record<string, string> }>) {
   return h(
