@@ -1,0 +1,163 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+
+function loadSqlite() {
+  try {
+    return require('node:sqlite')
+  } catch {
+    return null
+  }
+}
+
+function getOrcaBaseDirs(home) {
+  const dirs = []
+  if (process.env.ORCA_USER_DATA_PATH) dirs.push(process.env.ORCA_USER_DATA_PATH)
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
+    dirs.push(path.join(appData, 'orca'))
+  } else if (process.platform === 'darwin') {
+    dirs.push(path.join(home, 'Library', 'Application Support', 'orca'))
+  } else {
+    dirs.push(path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'orca'))
+    dirs.push(path.join(process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'orca'))
+  }
+  return [...new Set(dirs)]
+}
+
+function findProfileStateDb(baseDir) {
+  const profilesDir = path.join(baseDir, 'profiles')
+  if (!fs.existsSync(profilesDir)) return null
+  let entries = []
+  try {
+    entries = fs.readdirSync(profilesDir, { withFileTypes: true })
+  } catch {
+    return null
+  }
+  const candidates = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const file = path.join(profilesDir, entry.name, 'profile-state.db')
+    try {
+      const st = fs.statSync(file)
+      if (st.isFile()) candidates.push({ file, mtimeMs: st.mtimeMs, isDefault: entry.name === 'local-default' })
+    } catch {
+      // skip
+    }
+  }
+  if (candidates.length === 0) return null
+  candidates.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || b.mtimeMs - a.mtimeMs)
+  return candidates[0].file
+}
+
+function lastNativeSessionId(record) {
+  const explicit = record?.providerConversationTitle?.providerSessionId
+  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim()
+  const chain = Array.isArray(record?.providerHandleChain) ? record.providerHandleChain : []
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const nativeId = chain[i]?.handle?.nativeId
+    if (typeof nativeId === 'string' && nativeId.trim()) return nativeId.trim()
+  }
+  return null
+}
+
+/**
+ * Read the active top-bar tab for a workspace from Orca's local profile state (read-only).
+ * Maps chat tabs (structured-agent-session-<orcaSessionId>) to the provider session id.
+ *
+ * @param {string | null | undefined} workspaceId
+ * @param {{ home?: string, baseDir?: string, profileDb?: string, domainDb?: string }} [options]
+ * @returns {{ tabId: string, key: string, provider: string | null, providerSessionId: string | null } | null}
+ */
+export function getActiveSessionInfo(workspaceId, options = {}) {
+  if (!workspaceId) return null
+  const sqlite = loadSqlite()
+  if (!sqlite) return null
+  const home = options.home || os.homedir()
+  const bases = options.baseDir ? [options.baseDir] : getOrcaBaseDirs(home)
+
+  for (const base of bases) {
+    if (!base) continue
+    const profileDb = options.profileDb || findProfileStateDb(base)
+    const domainDb = options.domainDb || path.join(base, 'agent-session-domain.db')
+    if (!profileDb || !fs.existsSync(profileDb)) continue
+
+    let payload = null
+    const activeTabMap = {}
+    try {
+      const ps = new sqlite.DatabaseSync(profileDb, { readOnly: true })
+      try {
+        const row = ps.prepare('SELECT payload FROM profile_state_documents WHERE domain = ?').get('workspaceSession')
+        payload = row?.payload ? JSON.parse(row.payload) : null
+        if (payload?.activeTabIdByWorktree && typeof payload.activeTabIdByWorktree === 'object') {
+          Object.assign(activeTabMap, payload.activeTabIdByWorktree)
+        }
+        const partRows = ps
+          .prepare('SELECT part_key, payload FROM profile_state_document_parts WHERE domain = ?')
+          .all('workspaceSession')
+        for (const part of partRows) {
+          try {
+            const keys = JSON.parse(part.part_key)
+            if (Array.isArray(keys) && keys[0] === 'activeTabIdByWorktree' && keys.length === 2) {
+              activeTabMap[keys[1]] = part.payload ? JSON.parse(part.payload) : null
+            }
+          } catch {
+            // ignore malformed part
+          }
+        }
+      } finally {
+        try {
+          ps.close()
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      continue
+    }
+    if (!payload) continue
+
+    const map = activeTabMap
+    const workspaceKey = String(workspaceId)
+    const baseWorktreeKey = workspaceKey.split('::workspace:')[0]
+    let tabId = map[workspaceKey] || map[baseWorktreeKey] || ''
+    if (!tabId && payload.activeWorktreeId === workspaceKey) tabId = payload.activeTabId || ''
+    if (!tabId) continue
+
+    let provider = null
+    let providerSessionId = null
+    const m = /^structured-agent-session-(.+)$/.exec(tabId)
+    if (m && fs.existsSync(domainDb)) {
+      try {
+        const ad = new sqlite.DatabaseSync(domainDb, { readOnly: true })
+        try {
+          const row = ad.prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?').get(m[1])
+          if (row?.record_json) {
+            const record = JSON.parse(row.record_json)
+            provider = record?.provider || null
+            providerSessionId = lastNativeSessionId(record)
+          }
+        } finally {
+          try {
+            ad.close()
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // keep tab id even if provider record is unavailable
+      }
+    }
+
+    return {
+      tabId,
+      key: `${workspaceKey}|${tabId}|${providerSessionId || ''}`,
+      provider,
+      providerSessionId
+    }
+  }
+  return null
+}

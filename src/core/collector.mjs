@@ -241,6 +241,7 @@ export function findMatchingTranscript(workspacePath, options = {}) {
       if (match) return match
     }
   }
+  if (options.requirePreferredSession) return null
 
   found.sort((a, b) => b.mtimeMs - a.mtimeMs)
   const slice = found.slice(0, maxCandidates)
@@ -1288,7 +1289,8 @@ export function collectCandidateFiles(params) {
           sessionRoots: params.sessionRoots,
           home: params.home,
           transcriptPath: params.transcriptPath,
-          preferredSessionIds: params.preferredSessionIds
+          preferredSessionIds: params.preferredSessionIds,
+          requirePreferredSession: params.requirePreferredSession
         })
       : null
   const turn = transcriptMatch
@@ -1441,7 +1443,8 @@ export function collectDeliverableTurnGroups(params) {
           qoderRoots: params.qoderRoots,
           home: params.home,
           transcriptPath: params.transcriptPath,
-          preferredSessionIds: params.preferredSessionIds
+          preferredSessionIds: params.preferredSessionIds,
+          requirePreferredSession: params.requirePreferredSession
         })
       : null
   const parsed = transcriptMatch

@@ -68,6 +68,10 @@ declare module 'orca' {
       input: { enable: boolean }
       output: { ok: boolean; integration: IntegrationStatus; error?: string }
     }
+    'deliverables.sessionSignature': {
+      input?: Record<string, never>
+      output: { signature: string }
+    }
   }
 
   interface PluginPanelEvents {

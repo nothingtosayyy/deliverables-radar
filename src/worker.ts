@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { classifyAndRankDeliverables, type ClassifiedDeliverable } from './core/classifier.mjs'
 import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from './core/collector.mjs'
+import { getActiveSessionInfo } from './core/orca-state.mjs'
 import {
   getDeliverablesIndexDir,
   getIntegrationStatus,
@@ -370,13 +371,20 @@ export default function activate(orca: OrcaWorkerApi): void {
       return frozen
     }
 
-    const preferredSessionIds = await getPreferredSessionIds(orca, target.workspaceId)
+    const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir() })
+    const agentSessionIds = await getPreferredSessionIds(orca, target.workspaceId)
+    const preferredSessionIds: string[] = []
+    if (activeSession?.providerSessionId) preferredSessionIds.push(activeSession.providerSessionId)
+    for (const id of agentSessionIds) {
+      if (!preferredSessionIds.includes(id)) preferredSessionIds.push(id)
+    }
     const collected = collectDeliverableTurnGroups({
       workspacePath: target.workspacePath,
       scanAgySessions: settings.scanAgySessions,
       onlyCompletedTurns: true,
       extraExcludes: settings.extraExcludedGlobs,
-      preferredSessionIds
+      preferredSessionIds,
+      requirePreferredSession: Boolean(activeSession?.providerSessionId)
     })
 
     if (collected.inProgress && cachedConfirmed && !options.forceRefresh) {
@@ -588,6 +596,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   )
 
   orca.panels.handle('deliverables.open', async (input) => openDeliverable(input))
+
+  orca.panels.handle('deliverables.sessionSignature', async () => {
+    const wsId = latestSnapshot?.workspaceId
+    const info = getActiveSessionInfo(wsId, { home: os.homedir() })
+    return { signature: info?.key || '' }
+  })
 
   orca.panels.handle('deliverables.copyPath', async (input) => {
     try {

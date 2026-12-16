@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.11'
+const PLUGIN_VERSION = '0.1.12'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
@@ -468,6 +468,38 @@ function App() {
       d2.dispose()
     }
   }, [applyIncomingSnapshot, refresh])
+
+  useEffect(() => {
+    let stopped = false
+    let lastSignature: string | null = null
+    const poll = async () => {
+      try {
+        const res = (await window.orca.plugin.request('deliverables.sessionSignature', {})) as {
+          signature?: string
+        }
+        const sig = res?.signature || ''
+        if (!sig) return
+        if (lastSignature === null) {
+          lastSignature = sig
+          return
+        }
+        if (lastSignature !== sig) {
+          lastSignature = sig
+          void refresh({ forceRefresh: true, notifyToast: false })
+        }
+      } catch {
+        // ignore transient host errors
+      }
+    }
+    void poll()
+    const timer = setInterval(() => {
+      if (!stopped) void poll()
+    }, 1000)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [refresh])
 
   const dismissGuide = useCallback(() => {
     setGuideDismissed(true)
