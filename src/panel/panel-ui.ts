@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.18'
+const PLUGIN_VERSION = '0.1.19'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
@@ -381,6 +381,7 @@ function App() {
   const lastSigRef = useRef<string>('')
   const lastAutoClipRef = useRef<string>('')
   const scanSeqRef = useRef<number>(0)
+  const sessionSigRef = useRef<string | null>(null)
 
   const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
 
@@ -451,9 +452,13 @@ function App() {
     async (opts: { modeOverride?: 'light' | 'dark'; forceRefresh?: boolean; notifyToast?: boolean; switching?: boolean } = {}) => {
       const seq = scanSeqRef.current + 1
       scanSeqRef.current = seq
-      const startedAt = Date.now()
       setIsScanning(true)
-      if (opts.switching) setIsSwitching(true)
+      if (opts.switching) {
+        setIsSwitching(true)
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 0))
+        })
+      }
       setScanIssue(null)
       const finish = () => {
         if (seq !== scanSeqRef.current) return
@@ -478,9 +483,7 @@ function App() {
         const isTimeout = /timeout|timed out|超时/i.test(msg)
         setScanIssue({ kind: isTimeout ? 'timeout' : 'error', detail: msg.slice(0, 160) })
       } finally {
-        const remain = 200 - (Date.now() - startedAt)
-        if (remain > 0) setTimeout(finish, remain)
-        else finish()
+        finish()
       }
     },
     [applyIncomingSnapshot]
@@ -502,16 +505,21 @@ function App() {
       setThemeMode(nextMode)
       void refresh({ modeOverride: nextMode })
     })
+    const d3 = window.orca.plugin.on('deliverables.sessionSwitch', (payload) => {
+      const sig = (payload as { signature?: string })?.signature || ''
+      if (sig) sessionSigRef.current = sig
+      void refresh({ forceRefresh: true, notifyToast: false, switching: true })
+    })
     return () => {
       d1.dispose()
       d2.dispose()
+      d3.dispose()
     }
   }, [applyIncomingSnapshot, refresh])
 
   useEffect(() => {
     let stopped = false
     let inFlight = false
-    let lastSignature: string | null = null
     const poll = async () => {
       if (stopped || inFlight || document.hidden) return
       inFlight = true
@@ -525,12 +533,12 @@ function App() {
         setPollIssue(false)
         const sig = res?.signature || ''
         if (!sig) return
-        if (lastSignature === null) {
-          lastSignature = sig
+        if (sessionSigRef.current === null) {
+          sessionSigRef.current = sig
           return
         }
-        if (lastSignature !== sig) {
-          lastSignature = sig
+        if (sessionSigRef.current !== sig) {
+          sessionSigRef.current = sig
           void refresh({ forceRefresh: true, notifyToast: false, switching: true })
         }
       } catch {
@@ -546,7 +554,7 @@ function App() {
     document.addEventListener('visibilitychange', onVisibility)
     const timer = setInterval(() => {
       if (!stopped) void poll()
-    }, 120)
+    }, 500)
     return () => {
       stopped = true
       clearInterval(timer)

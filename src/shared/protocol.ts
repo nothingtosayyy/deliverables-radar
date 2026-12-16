@@ -76,5 +76,6 @@ declare module 'orca' {
 
   interface PluginPanelEvents {
     'deliverables.updated': DeliverablesSnapshot
+    'deliverables.sessionSwitch': { signature: string }
   }
 }

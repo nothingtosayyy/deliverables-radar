@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { classifyAndRankDeliverables, type ClassifiedDeliverable } from '../core/classifier.mjs'
 import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from '../core/collector.mjs'
-import { getActiveSessionInfo } from '../core/orca-state.mjs'
+import { getActiveSessionInfo, watchActiveSession } from '../core/orca-state.mjs'
 import {
   getDeliverablesIndexDir,
   getIntegrationStatus,
@@ -302,6 +302,30 @@ export default function activate(orca: OrcaWorkerApi): void {
   let lastThemeMode: 'light' | 'dark' = 'dark'
   const confirmedByWorkspace = new Map<string, { snapshot: DeliverablesSnapshot; signature: string }>()
   let cachedPollWorkspaceId: string | null = null
+  let watchedWorkspaceId: string | null = null
+  let watchedSignature = ''
+  let stopSessionWatch: (() => void) | null = null
+
+  function ensureSessionWatcher(workspaceId: string | null | undefined, currentSignature: string) {
+    if (!workspaceId) return
+    watchedSignature = currentSignature
+    if (watchedWorkspaceId === workspaceId) return
+    if (stopSessionWatch) {
+      try {
+        stopSessionWatch()
+      } catch {
+        // ignore
+      }
+    }
+    watchedWorkspaceId = workspaceId
+    stopSessionWatch = watchActiveSession(workspaceId, () => {
+      const info = getActiveSessionInfo(workspaceId, { home: os.homedir() })
+      const nextSig = info?.key || ''
+      if (!nextSig || nextSig === watchedSignature) return
+      watchedSignature = nextSig
+      orca.panels.post('deliverables.sessionSwitch', { signature: nextSig })
+    })
+  }
   const busyWorkspaces = new Set<string>()
 
   function attachIcons(
@@ -373,6 +397,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
 
     const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir() })
+    ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
     const agentSessionIds = await getPreferredSessionIds(orca, target.workspaceId)
     const preferredSessionIds: string[] = []
     if (activeSession?.providerSessionId) preferredSessionIds.push(activeSession.providerSessionId)
@@ -610,6 +635,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       cachedPollWorkspaceId = wsId
     }
     const info = getActiveSessionInfo(wsId, { home: os.homedir() })
+    ensureSessionWatcher(wsId, info?.key || '')
     return { signature: info?.key || '' }
   })
 

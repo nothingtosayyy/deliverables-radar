@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { assert, test } from 'orca/testing'
-import { getActiveSessionInfo } from '../src/core/orca-state.mjs'
+import { getActiveSessionInfo, watchActiveSession } from '../src/core/orca-state.mjs'
 
 test('reads active chat tab and maps it to the provider session id from profile parts', () => {
   const fakeBase = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-orca-state-'))
@@ -68,6 +68,38 @@ test('reads active chat tab and maps it to the provider session id from profile 
     assert.equal(info2?.providerSessionId, 'provider-session-b')
     assert.notEqual(info2?.key, info?.key)
   } finally {
+    fs.rmSync(fakeBase, { recursive: true, force: true })
+  }
+})
+
+
+test('watchActiveSession notifies when Orca profile state changes', async () => {
+  const fakeBase = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-orca-watch-'))
+  let stop = () => {}
+  try {
+    const require = createRequire(import.meta.url)
+    const { DatabaseSync } = require('node:sqlite')
+    const profileDir = path.join(fakeBase, 'profiles', 'local-default')
+    fs.mkdirSync(profileDir, { recursive: true })
+    const profileDb = path.join(profileDir, 'profile-state.db')
+    const ps = new DatabaseSync(profileDb)
+    ps.exec('CREATE TABLE profile_state_documents (domain TEXT, payload TEXT); CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT)')
+    ps.prepare('INSERT INTO profile_state_documents VALUES (?, ?)').run('workspaceSession', '{}')
+    ps.close()
+    let calls = 0
+    stop = watchActiveSession('ws-key', () => { calls += 1 }, { baseDir: fakeBase })
+    await new Promise((r) => setTimeout(r, 50))
+    const ps2 = new DatabaseSync(profileDb)
+    ps2.prepare('INSERT INTO profile_state_document_parts VALUES (?, ?, ?)').run(
+      'workspaceSession',
+      JSON.stringify(['activeTabIdByWorktree', 'ws-key']),
+      JSON.stringify('structured-agent-session-x')
+    )
+    ps2.close()
+    await new Promise((r) => setTimeout(r, 300))
+    assert.ok(calls > 0)
+  } finally {
+    stop()
     fs.rmSync(fakeBase, { recursive: true, force: true })
   }
 })

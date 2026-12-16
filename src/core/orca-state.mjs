@@ -96,6 +96,61 @@ function lastNativeSessionId(record) {
  * @param {{ home?: string, baseDir?: string, profileDb?: string, domainDb?: string }} [options]
  * @returns {{ tabId: string, key: string, provider: string | null, providerSessionId: string | null } | null}
  */
+/**
+ * Watch Orca's profile/session state files and call onChange when they change.
+ * @param {string | null | undefined} workspaceId
+ * @param {() => void} onChange
+ * @returns {() => void}
+ */
+export function watchActiveSession(workspaceId, onChange, options = {}) {
+  const home = options.home || os.homedir()
+  const bases = options.baseDir ? [options.baseDir] : getOrcaBaseDirs(home)
+  const watchers = []
+  let timer = null
+  const trigger = () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      try {
+        onChange()
+      } catch {
+        // ignore listener errors
+      }
+    }, 30)
+  }
+  for (const base of bases) {
+    if (!base) continue
+    const profileDb = findProfileStateDbCached(base)
+    const dirs = [profileDb ? path.dirname(profileDb) : null, base].filter(Boolean)
+    let attached = false
+    for (const dir of dirs) {
+      if (!fs.existsSync(dir)) continue
+      try {
+        const watcher = fs.watch(dir, { persistent: false }, (_event, filename) => {
+          const name = String(filename || '')
+          if (!name || /profile-state\.db|agent-session-domain\.db/.test(name)) trigger()
+        })
+        watcher.on('error', () => {})
+        watchers.push(watcher)
+        attached = true
+      } catch {
+        // ignore watch failures
+      }
+    }
+    if (attached) break
+  }
+  return () => {
+    if (timer) clearTimeout(timer)
+    for (const watcher of watchers) {
+      try {
+        watcher.close()
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
 export function getActiveSessionInfo(workspaceId, options = {}) {
   if (!workspaceId) return null
   const sqlite = loadSqlite()
