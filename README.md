@@ -1,54 +1,121 @@
-# Deliverables Radar for Orca
+# Deliverables Radar
 
-**Deliverables Radar** solves the post-task "where is my actual deliverable?" problem in AI coding & document workflows.
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片" />
+</p>
 
-Instead of hunting through scattered filenames, helper scripts (`build_v14.py`, `*.tpl.html`), temp lock files (`~$*.docx`), or dozens of internal source modules inside a long agent response, Deliverables Radar automatically:
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.1.9-2563eb?style=flat-square" alt="version 0.1.9" />
+  <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
+  <img src="https://img.shields.io/badge/tests-27%20passed-16a34a?style=flat-square" alt="tests 27 passed" />
+  <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" />
+</p>
 
-1. **Shows primary deliverables by default** — hides process scripts, temp files, reference materials, and internal multi-file module clutter until you explicitly enable **"其他文件 / Show Other Files"** in **设置 / Settings**.
-2. **Ranks deliverables by user intent & relevance** — detects whether your turn targeted a report (`.docx` / `.pdf` / `.md`), architecture visual (`.html` / `.png` / `.svg`), spreadsheet (`.xlsx` / `.csv`), or code manifest/project output, and puts the primary deliverable first.
-3. **Matches Orca's native workflow & file theme icons**:
-   - Click any **filename** to open it with your **OS default app** (with a dismissible first-time user guide and visible read-only setting in **设置**).
-   - One-click **Orca内打开**, **打开文件夹**, and **复制路径** actions, plus inline SVG file logos resolved directly from your installed Orca icon theme.
-   - Built with [Meta Astryx](https://github.com/meta/astryx.git) React UI components (`@astryxdesign/core` + `@astryxdesign/theme-neutral`), full-width page tabs (**交付物** / **设置**), generous multi-line filename spacing, and switchable language (**Auto** / **简体中文** / **English**).
-4. **Delivers in two synchronized surfaces**:
-   - **Orca Sidebar Panel & Status Bar** (`交付物`): live file cards per active workspace.
-   - **Chat-Tail Inline Card via Bundled MCP (`deliverables_summarize`) & Optional Antigravity Hook**: prepares a local `::orca-visual` HTML card for the end of chat replies (opt-in inside **设置**, safely updates `~/.gemini/config/hooks.json` with backup and one-click removal).
+**Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、网页和图片整理出来，收进右侧「交付物」面板，并在对话末尾生成可点击的交付物卡片。过程脚本、临时文件和源码模块默认折叠，不再淹没真正的成果。
 
-## Zero Extra Model Cost & Compliance
+## 它解决什么问题
 
-- All file discovery, filtering, ranking, and card HTML rendering run **100% locally** in Node.js with **zero external network requests** and **zero extra LLM calls**.
-- Does not create custom agents (`--agent` / `.agents/agents/*`) or subagents, and never touches account credentials.
+- **当前 / 最近轮次交付物**：按会话记录里的真实轮次分组，而不是按修改时间猜测。当前轮次没有产物时，自动切换为「最近轮次交付物」。
+- **历史交付物**：其余轮次的交付物始终保留在「历史交付物」分组中，默认折叠，不互相覆盖。
+- **过滤噪声**：自动隐藏或折叠 `build_v14.py`、`*.tpl.html`、`~$*.docx`、内部源码模块等过程文件；需要时可在设置中开启「显示其他文件」。
+- **删除不丢条目**：当前 / 最近轮次的交付物被删除后，仍保留卡片并将文件名划线、卡片置灰；聊天卡片同样保留并置灰。
+- **无感刷新**：自动更新只原位更新数据，不切换标签、不展开分组、不闪烁、不滚动。
+- **文件操作**：点击文件名按设置用默认应用或 Orca 打开；支持「打开文件夹」「复制路径」「定位」高亮，文件图标直接取自本机 Orca 文件主题。
+- **100% 本地运行**：不发起额外网络请求，不调用额外模型，不创建子代理。
 
-## Open Source Notices
+## 界面预览
 
-UI components are powered by [Meta Astryx](https://github.com/meta/astryx.git) (`@astryxdesign/core` and `@astryxdesign/theme-neutral`, MIT License) and React / ReactDOM (MIT License). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+<p align="center">
+  <img src="./assets/screenshot-dark.png" width="100%" alt="Deliverables Radar 深色模式：左侧聊天内容与右侧交付物侧栏面板" />
+</p>
 
-## Local Development & Verification
+<details>
+<summary>查看浅色模式截图</summary>
+<p align="center">
+  <img src="./assets/screenshot-light.png" width="100%" alt="Deliverables Radar 浅色模式截图" />
+</p>
+</details>
+
+## 支持的 Agent
+
+Orca 当前支持的 26 个 agent 均已登记，按已验证能力分级：
+
+| 能力 | Agent |
+| --- | --- |
+| **真实轮次解析 + 精确格式** | Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、Qwen Code、OpenCode / OpenCode2、ZCode、Pi / OMP / Prime Agent、Copilot、DSH |
+| **目录探测 + 通用 JSON/JSONL 事件解析** | Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes |
+| **云端优先，工作区扫描兜底** | Devin（若本地无会话记录，自动降级为工作区文件扫描） |
+
+**对话尾卡片集成**（在设置中一键开启，安全合并并备份现有配置）：
+
+- Hook 型：Antigravity、Qoder、Qoder CN、Claude Code
+- MCP + 规则型：Codex、Gemini CLI、Kiro、Cursor、Copilot、OpenCode、Qwen Code、CodeBuddy
+- 其余 agent：自动使用工作区文件扫描兜底，或由 agent 手动调用 MCP 工具 `deliverables_summarize`
+
+> 限制说明：未提供本地会话记录的云端 agent 无法做到真实轮次归属；通用事件解析对未实测 agent 仅覆盖常见 JSON/JSONL 结构。
+
+## 工作原理
+
+<p align="center">
+  <img src="./assets/readme/workflow.svg" width="100%" alt="工作流程：会话来源 → 真实轮次分组 → 右侧栏与聊天卡片" />
+</p>
+
+1. **发现会话**：按 agent 目录查找本地 transcript（含 Claude JSONL、Codex rollout/zstd、Gemini 聊天 JSON、OpenCode SQLite、Pi JSONL、Copilot/DSH 事件流等），并过滤 hook 注入的合成消息与 sidechain 子代理消息。
+2. **按轮次分组**：把工具写入、命令产出和轮次时间窗内生成的文件归属到对应轮次，取最近一个真正产出主交付物的轮次作为当前 / 最近轮次，其余进入历史交付物。
+3. **分类与排序**：按意图（报告 / 表格 / 视觉 / 代码）和相关性排序主交付物，过滤过程噪声。
+4. **双端呈现**：通过 worker 推送到右侧栏面板与状态栏；Hook 或 MCP 工具 `deliverables_summarize` 在回复末尾生成 `::orca-visual` 卡片。
+
+## 安装与使用
+
+```bash
+git clone https://github.com/nothingtosayyy/deliverables-radar.git
+cd deliverables-radar
+orca plugin dev load .
+```
+
+也可以直接让 Orca 从仓库安装：
+
+```bash
+orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
+```
+
+首次使用后，在 Orca 右侧栏打开「交付物」面板（或点击状态栏「交付物」/ 命令「打开交付物面板」）：
+
+- 在「设置」→「对话集成与语言」开启「对话末尾自动生成卡片」，插件会为本机已安装的 agent 安全写入 hook / MCP / 规则配置，并在修改前保留 `*.bak-deliverables` 备份。
+- 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
+- 开启「显示其他文件」可查看代码模块、辅助图片与过程脚本。
+- 面板底部「关于」可查看作者、版本与支持范围。
+
+内置命令：
+
+| 命令 | 说明 |
+| --- | --- |
+| `打开交付物面板` | 显示右侧栏交付物面板 |
+| `刷新交付物列表` | 强制重新扫描当前工作区 |
+| `打开首个主交付物` | 打开当前轮次 / 最近轮次的首个主交付物 |
+
+## 设置与安全
+
+- 所有配置写入只操作插件自己的键（`deliverables-radar`），写前生成 `*.bak-deliverables`，关闭开关即可撤销。
+- 本地索引与会话解析结果存放在 `~/.orca/deliverables-radar/`。
+- 不会创建自定义 agent 或子代理，也不会读取或上传账号凭据；仅读取各 agent 本地会话记录以分析轮次。
+
+## 本地开发与验证
 
 ```bash
 orca plugin validate . --json
 orca plugin test . --json
 orca plugin check . --json
 orca plugin dev load .
+node scripts/probe-agents.mjs
 ```
 
-## Publishing to the Orca Plugin Marketplace
+`scripts/probe-agents.mjs` 为只读探测脚本，可查看本机各 agent 的会话目录、格式与解析出的轮次数。
 
-1. Create a GitHub repository (for example `<owner>/deliverables-radar`) and push this folder as the repo root (`orca-plugin.json` at top level).
-2. Ensure checks pass:
-   ```bash
-   orca plugin validate . --json
-   orca plugin test . --json
-   orca plugin check . --json
-   ```
-3. Commit, tag the release matching `version` in `orca-plugin.json`, and add the `orca-plugin` topic:
-   ```bash
-   git tag -a v0.1.1 -m v0.1.1
-   git push origin main --tags
-   gh repo edit <owner>/deliverables-radar --add-topic orca-plugin
-   ```
-4. Check listing status at `https://www.onorca.dev/plugins/<owner>/deliverables-radar`.
-5. (Optional) To submit to `stablyai/orca-community-plugins`, generate the catalog release block with:
-   ```bash
-   orca plugin release-entry . --json
-   ```
+## 更新记录
+
+版本变更见 [更新记录.md](./更新记录.md)。每次产品改动递增 patch 版本号。
+
+## 开源许可
+
+MIT License。UI 组件基于 [Meta Astryx](https://github.com/meta/astryx)（`@astryxdesign/core`，MIT）与 React / ReactDOM（MIT），详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
