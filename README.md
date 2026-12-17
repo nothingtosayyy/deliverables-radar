@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.37-2563eb?style=flat-square" alt="version 0.1.37" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.38-2563eb?style=flat-square" alt="version 0.1.38" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-39%20passed-16a34a?style=flat-square" alt="tests 39 passed" />
