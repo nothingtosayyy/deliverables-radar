@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.25'
+const PLUGIN_VERSION = '0.1.26'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
@@ -205,8 +205,8 @@ const I18N = {
     descFilenameClick: '切换点击文件名时的打开方式；卡片动作按钮会自动切换为另一种打开方式。',
     optOpenSystem: '用默认应用打开',
     optOpenOrca: 'Orca内打开',
-    lblShowOthers: '显示其他文件',
-    descShowOthers: '默认只看正式交付物；开启后才会一起显示代码模块、辅助图片、参考资料和过程脚本。',
+    lblFilterProcess: '过滤过程交付物',
+    descFilterProcess: '默认开启，隐藏过程脚本、内部源码模块、辅助图片等非正式交付物；关闭后一并显示。',
     lblLanguage: '插件语言',
     descLanguage: '切换本面板与状态栏的显示语言。',
     optLangAuto: '跟随 Orca',
@@ -215,6 +215,7 @@ const I18N = {
     lblChatHook: '对话末尾自动生成卡片',
     descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
     descAgentIntegrations: '按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables；未检测到本机配置的 Agent 不可开启（完整路径见 README）。',
+    integrationInfoTitle: '集成说明',
     integrationEnabled: '已启用',
     integrationDisabled: '未启用',
     integrationAbsent: '未检测到本机配置',
@@ -300,8 +301,8 @@ const I18N = {
     descFilenameClick: 'Choose what happens when clicking a filename; the card action button switches to the complementary option.',
     optOpenSystem: 'Open with default app',
     optOpenOrca: 'Open in Orca',
-    lblShowOthers: 'Show other files',
-    descShowOthers: 'Only formal deliverables are shown by default. Enable to include source modules, images, and helper scripts.',
+    lblFilterProcess: 'Filter process files',
+    descFilterProcess: 'On by default: hides process scripts, internal source modules and supporting images. Turn off to show them.',
     lblLanguage: 'Language',
     descLanguage: 'Choose the display language for this panel and status bar.',
     optLangAuto: 'Follow Orca',
@@ -310,6 +311,7 @@ const I18N = {
     lblChatHook: 'Auto-card at chat end',
     descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
     descAgentIntegrations: 'Enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups; agents without local config cannot be enabled (full paths in README).',
+    integrationInfoTitle: 'Integration details',
     integrationEnabled: 'Enabled',
     integrationDisabled: 'Disabled',
     integrationAbsent: 'Local config not detected',
@@ -408,6 +410,7 @@ function App() {
   const [currentCollapsed, setCurrentCollapsed] = useState<boolean>(false)
   const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(true)
   const [aboutOpen, setAboutOpen] = useState<boolean>(false)
+  const [integrationInfoOpen, setIntegrationInfoOpen] = useState<boolean>(false)
   const [isScanning, setIsScanning] = useState<boolean>(false)
   const [isSwitching, setIsSwitching] = useState<boolean>(false)
   const [scanIssue, setScanIssue] = useState<{ kind: 'timeout' | 'error'; detail?: string } | null>(null)
@@ -1195,15 +1198,15 @@ function App() {
                   Card,
                   { variant: 'default', padding: 3 },
                   h(Switch, {
-                    label: t.lblShowOthers,
-                    description: t.descShowOthers,
+                    label: t.lblFilterProcess,
+                    description: t.descFilterProcess,
                     labelPosition: 'start',
                     labelSpacing: 'spread',
                     width: '100%',
-                    value: Boolean(snapshot?.settings?.showOtherDeliverables),
+                    value: snapshot?.settings?.filterProcessDeliverables !== false,
                     onChange: async (checked: boolean) => {
                       await window.orca.plugin.request('deliverables.updateSettings', {
-                        showOtherDeliverables: checked
+                        filterProcessDeliverables: checked
                       })
                       await refresh()
                     }
@@ -1211,25 +1214,36 @@ function App() {
                 ),
                 h(
                   'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secIntegration)
+                  { className: 'dr-sec-title dr-sec-title-row' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secIntegration),
+                  h(Button, {
+                    label: t.integrationInfoTitle,
+                    tooltip: t.integrationInfoTitle,
+                    icon: ICON_INFO,
+                    isIconOnly: true,
+                    variant: 'ghost',
+                    size: 'sm',
+                    'aria-expanded': integrationInfoOpen,
+                    onClick: () => setIntegrationInfoOpen((prev) => !prev)
+                  } as Parameters<typeof Button>[0])
                 ),
+                integrationInfoOpen
+                  ? h(
+                      Text,
+                      { type: 'supporting', size: 'xsm', color: 'secondary' },
+                      t.descAgentIntegrations
+                    )
+                  : null,
                 h(
                   Card,
                   { variant: 'default', padding: 3 },
                   h(
                     VStack,
                     { gap: 3 },
-                    h(
-                      Text,
-                      { type: 'supporting', size: 'xsm', color: 'secondary' },
-                      t.descAgentIntegrations
-                    ),
                     ...AGENT_INTEGRATION_GROUPS.map((group) =>
                       h(
                         'div',
                         { key: group.vendor, className: 'dr-vendor-group' },
-                        h(Text, { type: 'label', size: 'xsm', color: 'secondary', weight: 'bold' }, group.vendor),
                         ...group.agents.map((agent) => {
                           const present = (snapshot?.integration?.presentAgents || []).includes(agent.id)
                           const enabled = (snapshot?.integration?.installedAgents || []).includes(agent.id)

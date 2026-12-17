@@ -56,7 +56,12 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
     raw.filenameClickMode === 'orca' ? 'orca' : 'system'
   const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''
   return {
-    showOtherDeliverables: raw.showOtherDeliverables === true,
+    filterProcessDeliverables:
+      raw.filterProcessDeliverables !== undefined
+        ? raw.filterProcessDeliverables !== false
+        : raw.showOtherDeliverables !== undefined
+          ? raw.showOtherDeliverables !== true
+          : true,
     language,
     filenameClickMode,
     includeArchivedVersions: raw.includeArchivedVersions === true,
@@ -352,7 +357,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
     const panelSettings: PanelSettingsState = {
-      showOtherDeliverables: settings.showOtherDeliverables,
+      filterProcessDeliverables: settings.filterProcessDeliverables,
       language: settings.language,
       filenameClickMode: settings.filenameClickMode
     }
@@ -484,7 +489,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     const deliverables = attachIcons(currentPrimaryRaw, themeMode, iconMap)
     const historyDeliverables = attachIcons(historyPrimaryRaw, themeMode, iconMap)
-    const others = settings.showOtherDeliverables
+    const others = !settings.filterProcessDeliverables
       ? attachIcons(allOtherRaw.slice(0, settings.maxCards), themeMode, iconMap)
       : []
     const effectiveTurnScope = chosenGroup

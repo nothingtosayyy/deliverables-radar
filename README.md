@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.25-2563eb?style=flat-square" alt="version 0.1.25" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.26-2563eb?style=flat-square" alt="version 0.1.26" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
@@ -18,7 +18,7 @@
 
 - **当前 / 最近轮次交付物**：按会话记录里的真实轮次分组，而不是按修改时间猜测。当前轮次没有产物时，自动切换为「最近轮次交付物」。
 - **历史交付物**：其余轮次的交付物始终保留在「历史交付物」分组中，默认折叠，不互相覆盖。
-- **过滤噪声**：自动隐藏或折叠 `build_v14.py`、`*.tpl.html`、`~$*.docx`、内部源码模块等过程文件；需要时可在设置中开启「显示其他文件」。
+- **过滤噪声**：自动隐藏或折叠 `build_v14.py`、`*.tpl.html`、`~$*.docx`、内部源码模块等过程文件；需要时可在设置中关闭「过滤过程交付物」。
 - **删除不丢条目**：当前 / 最近轮次的交付物被删除后，仍保留卡片并将文件名划线、卡片置灰；聊天卡片同样保留并置灰。
 - **无感刷新**：自动更新只原位更新数据，不切换标签、不展开分组、不闪烁、不滚动。
 - **文件操作**：点击文件名按设置用默认应用或 Orca 打开；支持「打开文件夹」「复制路径」「定位」高亮，文件图标直接取自本机 Orca 文件主题。
@@ -84,7 +84,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 - 在「设置」→「对话集成与语言」开启「对话末尾自动生成卡片」，插件会为本机已安装的 agent 安全写入 hook / MCP / 规则配置，并在修改前保留 `*.bak-deliverables` 备份。
 - 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
-- 开启「显示其他文件」可查看代码模块、辅助图片与过程脚本。
+- 默认开启「过滤过程交付物」；关闭后可查看代码模块、辅助图片与过程脚本。
 - 面板底部「关于」可查看作者、版本与支持范围。
 
 内置命令：

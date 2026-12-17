@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
@@ -110,11 +110,11 @@
         ]
       },
       {
-        "key": "showOtherDeliverables",
-        "title": "显示其他文件",
-        "description": "默认只看主交付物；开启后会同时显示代码模块、辅助图片、参考资料与过程脚本。",
+        "key": "filterProcessDeliverables",
+        "title": "过滤过程交付物",
+        "description": "默认开启，隐藏过程脚本、内部源码模块、辅助图片等非正式交付物；关闭后一并显示。",
         "type": "boolean",
-        "default": false
+        "default": true
       },
       {
         "key": "language",

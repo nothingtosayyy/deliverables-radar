@@ -22,7 +22,7 @@ export interface IntegrationStatus {
 }
 
 export interface PanelSettingsState {
-  showOtherDeliverables: boolean
+  filterProcessDeliverables: boolean
   language: PluginLanguage
   filenameClickMode: FilenameClickMode
 }

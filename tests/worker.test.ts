@@ -13,7 +13,7 @@ test('separates current session vs history deliverables, freezes during working,
     fs.writeFileSync(path.join(wsDir, 'scripts', 'build_prd.py'), 'print(1)')
 
     const host = mockHost({
-      settings: { scanAgySessions: false, showOtherDeliverables: false, filenameClickMode: 'system', language: 'zh-CN' },
+      settings: { scanAgySessions: false, filterProcessDeliverables: true, filenameClickMode: 'system', language: 'zh-CN' },
       results: {
         'workspace.readContext': {
           workspaceId: 'ws-1',
@@ -49,14 +49,14 @@ test('separates current session vs history deliverables, freezes during working,
     assert.equal(snap1.otherCount >= 2, true)
     assert.ok(snap1.icons[snap1.historyDeliverables[0].iconKey].includes('<svg'))
 
-    // Enable showOtherDeliverables, filenameClickMode, and language via updateSettings
+    // Disable filtering, filenameClickMode, and language via updateSettings
     const updated = await worker.request('deliverables.updateSettings', {
-      showOtherDeliverables: true,
+      filterProcessDeliverables: false,
       filenameClickMode: 'orca',
       language: 'en'
     })
     assert.equal(updated.ok, true)
-    assert.equal(updated.settings.showOtherDeliverables, true)
+    assert.equal(updated.settings.filterProcessDeliverables, false)
     assert.equal(updated.settings.filenameClickMode, 'orca')
     assert.equal(updated.settings.language, 'en')
 
