@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.32'
+const PLUGIN_VERSION = '0.1.33'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -49,7 +49,6 @@ const AGENT_INTEGRATIONS: Array<{
   { id: 'qoder', label: 'Qoder CLI', vendor: 'Alibaba', tier: 'core', chatSurface: false },
   { id: 'claude', label: 'Claude Code', vendor: 'Anthropic', tier: 'ready', chatSurface: true },
   { id: 'codex', label: 'Codex', vendor: 'OpenAI', tier: 'ready', chatSurface: true },
-  { id: 'gemini', label: 'Gemini CLI', vendor: 'Google', tier: 'ready', chatSurface: true },
   { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba', tier: 'ready', chatSurface: true },
   { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent', tier: 'ready', chatSurface: true },
   { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
@@ -206,8 +205,8 @@ const I18N = {
     aboutCoreAgents: 'Antigravity（Chat + 右侧栏）、Qoder CLI（终端 + 右侧栏）',
     aboutCoreDesc: '完整支持会话轮次解析与右侧栏交付物归集；在支持 Orca Chat 模式的工具中同时提供回复末尾卡片。',
     aboutExpBadge: '实验性支持（Beta）',
-    aboutExpAgents: 'Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok（Chat + 右侧栏）；ZCode、Prime Agent（终端 + 右侧栏）',
-    aboutExpDesc: '在「设置 → Agent 支持」中通过唯一总开关控制每个工具的全部功能；关闭后，该工具会话窗口内的右侧栏将同步停用。',
+    aboutExpAgents: 'Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok（Chat + 右侧栏）；ZCode、Prime Agent（终端 + 右侧栏）',
+    aboutExpDesc: '仅当对应工具在当前 Orca 环境中已安装并启用时，设置页才会显示其总开关。',
     aboutPrivacyNote: '纯本地运行，不上传对话内容或工作区文件，不发起额外网络请求。',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
@@ -223,15 +222,14 @@ const I18N = {
     optLangAuto: '跟随 Orca',
     optLangZh: '简体中文',
     optLangEn: 'English',
-    descAgentIntegrations: '每个 Agent 的总开关控制该工具在本插件中的全部功能：开启后提供右侧栏交付物归集、轮次解析，并在支持 Orca Chat 模式的工具中自动配置回复末尾卡片；关闭后在该 Agent 会话窗口中右侧栏将停用，同时清理插件本地配置（写前自动备份 *.bak-deliverables，路径详见 README）。',
-    integrationNoAvailable: '未检测到可用的核心 Agent。',
+    descAgentIntegrations: '仅显示当前 Orca 环境中已安装并启用的工具。每个开关控制该工具在本插件中的全部功能：开启后提供右侧栏交付物归集、轮次解析，并在支持 Orca Chat 模式的工具中自动配置回复末尾卡片；关闭后停止采集该工具并清理插件配置（写前自动备份 *.bak-deliverables，路径详见 README）。',
+    integrationNoAvailable: '当前环境中未检测到可配置的受支持 Agent。',
     experimentalIntegrations: '实验性支持',
-    experimentalHint: '以下工具处于实验性支持（Beta）阶段，仅对当前 Orca 环境中已安装并启用的工具开放开关；其中 ZCode、Prime Agent 在 Orca 中仅支持终端模式（提供右侧栏归集，不含 Chat 卡片）。',
-    integrationUnavailableBadge: '未安装或未启用',
+    experimentalHint: '以下工具处于实验性支持（Beta）阶段，其中 ZCode、Prime Agent 在 Orca 中仅支持终端模式（提供右侧栏归集，不含 Chat 卡片）。',
     integrationInfoTitle: '功能开关说明',
     integrationEnabledChat: '已启用（右侧栏 + Chat 卡片）',
     integrationEnabledSidebar: '已启用（右侧栏 + 轮次解析）',
-    integrationDisabled: '已关闭（该会话下右侧栏不可用）',
+    integrationDisabled: '已关闭（不采集该工具会话，不写入本地配置）',
     integrationAbsent: '未检测到本机配置',
     integrationOn: (name: string) => `已开启 ${name} 功能`,
     integrationOff: (name: string) => `已关闭 ${name} 功能`,
@@ -314,8 +312,8 @@ const I18N = {
     aboutCoreAgents: 'Antigravity (Chat + Sidebar), Qoder CLI (Terminal + Sidebar)',
     aboutCoreDesc: 'Full turn-level transcript parsing and sidebar deliverable tracking, plus end-of-reply cards on Orca Chat-capable agents.',
     aboutExpBadge: 'Experimental (Beta)',
-    aboutExpAgents: 'Claude Code, Codex, Gemini CLI, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok (Chat + Sidebar); ZCode, Prime Agent (Terminal + Sidebar)',
-    aboutExpDesc: 'Each agent is controlled by a single master switch under Settings → Agent Support; disabling turns off the sidebar in that agent\'s sessions.',
+    aboutExpAgents: 'Claude Code, Codex, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok (Chat + Sidebar); ZCode, Prime Agent (Terminal + Sidebar)',
+    aboutExpDesc: 'Switches appear in Settings → Agent Support only for tools installed and enabled in your current Orca environment.',
     aboutPrivacyNote: 'Runs 100% locally with no external network requests or workspace uploads.',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
@@ -331,11 +329,10 @@ const I18N = {
     optLangAuto: 'Follow Orca',
     optLangZh: '简体中文',
     optLangEn: 'English',
-    descAgentIntegrations: 'Each master switch controls all plugin features for that agent: enabling provides sidebar tracking, turn parsing, and chat-end cards for Orca Chat-capable agents; disabling makes the sidebar unavailable in that agent\'s sessions and cleans up plugin config entries (*.bak-deliverables backup; paths in README).',
-    integrationNoAvailable: 'No available core agents detected.',
+    descAgentIntegrations: 'Shows only tools installed and enabled in your current Orca environment. Each switch controls all plugin features for that tool: enabling provides sidebar tracking, turn parsing, and chat-end cards for Orca Chat-capable agents; disabling stops tracking and cleans up plugin config entries (*.bak-deliverables backup; paths in README).',
+    integrationNoAvailable: 'No supported agents detected in your current Orca environment.',
     experimentalIntegrations: 'Experimental support',
-    experimentalHint: 'Experimental agents are in Beta and switches appear only when active in Orca. ZCode and Prime Agent run in terminal mode only in Orca (sidebar tracking without Chat cards).',
-    integrationUnavailableBadge: 'Not installed',
+    experimentalHint: 'Experimental tools are in Beta. ZCode and Prime Agent run in terminal mode only in Orca (sidebar tracking without Chat cards).',
     integrationInfoTitle: 'Agent control details',
     integrationEnabledChat: 'Enabled (sidebar + Chat cards)',
     integrationEnabledSidebar: 'Enabled (sidebar + turn parsing)',
@@ -493,8 +490,12 @@ function App() {
     () => new Set(snapshot?.integration?.presentAgents || []),
     [snapshot?.integration?.presentAgents]
   )
-  const experimentalAvailableCount = useMemo(
-    () => EXPERIMENTAL_INTEGRATIONS.filter((agent) => presentIntegrationIds.has(agent.id)).length,
+  const visibleCoreIntegrations = useMemo(
+    () => CORE_INTEGRATIONS.filter((agent) => presentIntegrationIds.has(agent.id)),
+    [presentIntegrationIds]
+  )
+  const visibleExperimentalIntegrations = useMemo(
+    () => EXPERIMENTAL_INTEGRATIONS.filter((agent) => presentIntegrationIds.has(agent.id)),
     [presentIntegrationIds]
   )
 
@@ -986,25 +987,9 @@ function App() {
     )
   }
 
-  const renderIntegrationControl = (
-    agent: { id: string; label: string; chatSurface: boolean },
-    supportingLabel = false
-  ) => {
-    const isPresent = presentIntegrationIds.has(agent.id)
+  const renderIntegrationControl = (agent: { id: string; label: string; chatSurface: boolean }) => {
     const enabledList = snapshot?.integration?.enabledAgents ?? snapshot?.integration?.installedAgents ?? []
     const isEnabled = enabledList.includes(agent.id)
-    if (!isPresent) {
-      return h(
-        'div',
-        { key: agent.id, className: 'dr-agent-readonly-row' },
-        h(Text, { type: supportingLabel ? 'supporting' : 'label', size: 'sm' }, agent.label),
-        h(
-          'div',
-          { className: 'dr-agent-readonly-meta' },
-          h(Badge, { variant: 'neutral', label: t.integrationUnavailableBadge })
-        )
-      )
-    }
     return h(Switch, {
       key: agent.id,
       label: agent.label,
@@ -1387,29 +1372,36 @@ function App() {
                   h(
                     VStack,
                     { gap: 3 },
-                    ...CORE_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, false)),
-                    h(Divider, {}),
-                    h(
-                      HStack,
-                      { justify: 'start', align: 'center', gap: 1 },
-                      h(Button, {
-                        label: experimentalAvailableCount > 0
-                          ? `${t.experimentalIntegrations} (${experimentalAvailableCount}/${EXPERIMENTAL_INTEGRATIONS.length})`
-                          : `${t.experimentalIntegrations} (${EXPERIMENTAL_INTEGRATIONS.length})`,
-                        tooltip: t.experimentalHint,
-                        icon: experimentalOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
-                        variant: 'ghost',
-                        size: 'sm',
-                        'aria-expanded': experimentalOpen,
-                        onClick: () => setExperimentalOpen((prev) => !prev)
-                      } as Parameters<typeof Button>[0])
-                    ),
-                    experimentalOpen
+                    visibleCoreIntegrations.length === 0 && visibleExperimentalIntegrations.length === 0
+                      ? h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.integrationNoAvailable)
+                      : null,
+                    ...visibleCoreIntegrations.map((agent) => renderIntegrationControl(agent)),
+                    visibleExperimentalIntegrations.length > 0
                       ? h(
                           VStack,
                           { gap: 2 },
-                          h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.experimentalHint),
-                          ...EXPERIMENTAL_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, true))
+                          visibleCoreIntegrations.length > 0 ? h(Divider, {}) : null,
+                          h(
+                            HStack,
+                            { justify: 'start', align: 'center', gap: 1 },
+                            h(Button, {
+                              label: `${t.experimentalIntegrations} (${visibleExperimentalIntegrations.length})`,
+                              tooltip: t.experimentalHint,
+                              icon: experimentalOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
+                              variant: 'ghost',
+                              size: 'sm',
+                              'aria-expanded': experimentalOpen,
+                              onClick: () => setExperimentalOpen((prev) => !prev)
+                            } as Parameters<typeof Button>[0])
+                          ),
+                          experimentalOpen
+                            ? h(
+                                VStack,
+                                { gap: 2 },
+                                h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.experimentalHint),
+                                ...visibleExperimentalIntegrations.map((agent) => renderIntegrationControl(agent))
+                              )
+                            : null
                         )
                       : null
                   )

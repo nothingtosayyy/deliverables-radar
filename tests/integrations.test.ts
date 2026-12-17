@@ -23,7 +23,6 @@ test('additional agent config writers merge and remove safely', () => {
       'model = "auto"\n\n[mcp_servers.node_repl]\ncommand = "node_repl"\nargs = []\n'
     )
     const codexAgents = write('.codex/AGENTS.md', '# Codex notes\n')
-    const geminiSettings = write('.gemini/settings.json', JSON.stringify({ theme: 'dark', mcpServers: {} }, null, 2))
     const copilotMcp = write('.copilot/mcp-config.json', JSON.stringify({ mcpServers: { cp: {} } }, null, 2))
     const opencodeJson = write('.config/opencode/opencode.json', JSON.stringify({ mcp: { old: { type: 'local' } } }, null, 2))
     const qoderCnSettings = write('.qoder-cn/settings.json', JSON.stringify({ model: { name: 'auto' } }, null, 2))
@@ -38,7 +37,7 @@ test('additional agent config writers merge and remove safely', () => {
     const enabled = setChatIntegrationEnabled({ pluginRoot: home, enable: true, homeDir: home })
     assert.equal(enabled.hookInstalled, true)
     for (const id of [
-      'claude', 'codex', 'gemini', 'codebuddy', 'copilot', 'opencode',
+      'claude', 'codex', 'codebuddy', 'copilot', 'opencode',
       'opencode2', 'pi', 'omp', 'prime-agent', 'zcode', 'grok', 'qoder-cn'
     ]) {
       assert.equal(enabled.installedAgents?.includes(id), true, `expected ${id} installed`)
@@ -59,10 +58,6 @@ test('additional agent config writers merge and remove safely', () => {
     assert.ok(toml.includes('[mcp_servers.deliverables-radar]'))
     assert.ok(toml.includes('mcp-server.mjs'))
     assert.ok(fs.readFileSync(codexAgents, 'utf8').includes('deliverables-radar:start'))
-
-    const geminiObj = JSON.parse(fs.readFileSync(geminiSettings, 'utf8'))
-    assert.equal(geminiObj.theme, 'dark')
-    assert.ok(geminiObj.mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(copilotMcp, 'utf8')).mcpServers.cp)
 
     const opencodeObj = JSON.parse(fs.readFileSync(opencodeJson, 'utf8'))
@@ -237,9 +232,10 @@ test('filters integration status to agents available in Orca', () => {
 test('integration catalog, panel UI, and Orca 28-agent lists stay aligned', () => {
   assert.equal(AGENT_CATALOG.length, 28)
   assert.deepEqual(CORE_INTEGRATION_IDS, ['antigravity', 'qoder'])
-  assert.equal(ADDITIONAL_AGENT_IDS.length, 13)
+  assert.equal(ADDITIONAL_AGENT_IDS.length, 12)
   assert.deepEqual(KNOWN_INTEGRATION_AGENTS, [...CORE_INTEGRATION_IDS, ...ADDITIONAL_AGENT_IDS])
   assert.equal(KNOWN_INTEGRATION_AGENTS.includes('amp'), false)
+  assert.equal(KNOWN_INTEGRATION_AGENTS.includes('gemini'), false)
 
   const panelPath = path.resolve(process.cwd(), 'src', 'panel', 'panel-ui.ts')
   const panelSource = fs.readFileSync(panelPath, 'utf8')

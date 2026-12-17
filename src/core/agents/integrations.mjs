@@ -7,7 +7,6 @@ export const CORE_INTEGRATION_IDS = ['antigravity', 'qoder']
 export const ADDITIONAL_AGENT_IDS = [
   'claude',
   'codex',
-  'gemini',
   'codebuddy',
   'copilot',
   'opencode',
@@ -302,21 +301,6 @@ function additionalTargets(pluginRoot) {
       apply: (home, enable) => {
         upsertCodexToml(path.join(home, '.codex', 'config.toml'), enable, bin, mcpScript)
         upsertRuleBlock(path.join(home, '.codex', 'AGENTS.md'), enable)
-      }
-    },
-    {
-      id: 'gemini',
-      present: (home) => existsAny(home, ['.gemini/settings.json', '.gemini/tmp']),
-      statuses: (home) => [
-        hasMcpJsonProperty(path.join(home, '.gemini', 'settings.json'), 'mcpServers'),
-        hasRuleBlock(path.join(home, '.gemini', 'GEMINI.md'))
-      ],
-      apply: (home, enable) => {
-        upsertJsonMcpServer(path.join(home, '.gemini', 'settings.json'), '~/.gemini/settings.json', enable, {
-          command: bin,
-          args: [mcpScript]
-        })
-        upsertRuleBlock(path.join(home, '.gemini', 'GEMINI.md'), enable)
       }
     },
     {

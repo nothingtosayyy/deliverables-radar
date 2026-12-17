@@ -54,33 +54,67 @@ function getPluginRoot(): string {
 
 let orcaInstalledAgentsCache: { atMs: number; ids: string[] | null } | null = null
 
+function parseOrcaCliJson(stdout: string): Record<string, unknown> {
+  return JSON.parse(String(stdout || '').replace(/^\uFEFF/, '').trim()) as Record<string, unknown>
+}
+
+function getBundledCliPaths(): string[] {
+  const paths: string[] = []
+  const resourcesCandidates = [
+    process.resourcesPath,
+    path.resolve(path.dirname(process.execPath), process.platform === 'darwin' ? '../Resources' : 'resources'),
+    process.platform === 'win32' && process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, 'Programs', 'orca', 'resources')
+      : null,
+    process.platform === 'darwin' ? '/Applications/Orca.app/Contents/Resources' : null
+  ].filter((p): p is string => Boolean(p))
+  for (const resDir of resourcesCandidates) {
+    const entry = path.join(resDir, 'app.asar.unpacked', 'out', 'cli', 'index.js')
+    if (fs.existsSync(entry)) paths.push(entry)
+  }
+  return [...new Set(paths)]
+}
+
 async function getOrcaInstalledAgentIds(): Promise<string[] | null> {
   const now = Date.now()
   const ttl = orcaInstalledAgentsCache?.ids ? 30000 : 8000
   if (orcaInstalledAgentsCache && now - orcaInstalledAgentsCache.atMs < ttl) {
     return orcaInstalledAgentsCache.ids
   }
-  const candidates = [
-    process.env.ORCA_CLI_COMMAND,
-    'orca',
-    process.platform === 'win32' ? 'orca.exe' : null
-  ].filter((c): c is string => Boolean(c))
   let ids: string[] | null = null
-  for (const cmd of candidates) {
-    try {
-      const { stdout } = await execFileAsync(cmd, ['agent', 'installed', '--json'], {
-        timeout: 5000,
-        windowsHide: true,
-        maxBuffer: 2 * 1024 * 1024
-      })
-      const parsed = JSON.parse(String(stdout))
-      const agents = parsed?.result?.agents
-      if (Array.isArray(agents)) {
-        ids = agents.map((a: { id?: unknown }) => String(a?.id || '')).filter(Boolean)
-        break
+  try {
+    const res = (await runOrcaCli(['agent', 'installed'])) as { agents?: Array<{ id?: unknown }> }
+    if (Array.isArray(res?.agents)) {
+      ids = res.agents.map((a) => String(a?.id || '')).filter(Boolean)
+    }
+  } catch {
+    // fall through to external CLI binary candidates
+  }
+  if (!ids) {
+    const candidates = [
+      process.env.ORCA_CLI_COMMAND,
+      process.platform === 'win32' && process.env.LOCALAPPDATA
+        ? path.join(process.env.LOCALAPPDATA, 'Programs', 'orca', 'resources', 'bin', 'orca.exe')
+        : null,
+      'orca',
+      process.platform === 'win32' ? 'orca.exe' : null
+    ].filter((c): c is string => Boolean(c))
+    for (const cmd of candidates) {
+      try {
+        const { stdout } = await execFileAsync(cmd, ['agent', 'installed', '--json'], {
+          timeout: 5000,
+          windowsHide: true,
+          maxBuffer: 2 * 1024 * 1024
+        })
+        const parsed = parseOrcaCliJson(stdout) as { result?: { agents?: Array<{ id?: unknown }> } }
+        const agents = parsed?.result?.agents
+        if (Array.isArray(agents)) {
+          ids = agents.map((a) => String(a?.id || '')).filter(Boolean)
+          break
+        }
+      } catch {
+        // try next candidate
       }
-    } catch {
-      // try next candidate
     }
   }
   orcaInstalledAgentsCache = { atMs: now, ids }
@@ -364,20 +398,22 @@ function copyTextToClipboard(text: string): Promise<void> {
 }
 
 async function runOrcaCli(args: string[]): Promise<unknown> {
-  const resources =
-    process.resourcesPath ||
-    path.resolve(path.dirname(process.execPath), process.platform === 'darwin' ? '../Resources' : 'resources')
-  const entry = path.join(resources, 'app.asar.unpacked', 'out', 'cli', 'index.js')
-  const bundled = fs.existsSync(entry)
-  const binary = bundled
-    ? process.execPath
-    : process.env.ORCA_CLI_COMMAND || (process.platform === 'linux' ? 'orca-ide' : 'orca')
-  const { stdout } = await execFileAsync(binary, [...(bundled ? [entry] : []), ...args, '--json'], {
+  const bundledEntry = getBundledCliPaths()[0]
+  if (bundledEntry) {
+    const isNodeBinary = path.basename(process.execPath).toLowerCase().startsWith('node')
+    const { stdout } = await execFileAsync(process.execPath, [bundledEntry, ...args, '--json'], {
+      timeout: 8000,
+      windowsHide: true,
+      env: isNodeBinary ? process.env : { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+    })
+    return parseOrcaCliJson(stdout).result
+  }
+  const binary = process.env.ORCA_CLI_COMMAND || (process.platform === 'linux' ? 'orca-ide' : 'orca')
+  const { stdout } = await execFileAsync(binary, [...args, '--json'], {
     timeout: 8000,
-    windowsHide: true,
-    env: bundled ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env
+    windowsHide: true
   })
-  return JSON.parse(stdout).result
+  return parseOrcaCliJson(stdout).result
 }
 
 async function openSidebarPanel(): Promise<void> {
