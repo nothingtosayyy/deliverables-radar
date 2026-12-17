@@ -148,7 +148,13 @@ export function watchActiveSession(workspaceId, onChange, options = {}) {
       try {
         const watcher = fs.watch(dir, { persistent: false }, (_event, filename) => {
           const name = String(filename || '')
-          if (!name || /profile-state\.db|agent-session-domain\.db/.test(name)) trigger()
+          if (
+            !name ||
+            /^profile-state\.db(-wal)?$/.test(name) ||
+            /^agent-session-domain\.db(-wal)?$/.test(name)
+          ) {
+            trigger()
+          }
         })
         watcher.on('error', () => {})
         watchers.push(watcher)
