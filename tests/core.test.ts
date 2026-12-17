@@ -198,12 +198,19 @@ test('resolves Orca icon-theme SVGs and falls back safely when missing', () => {
       }),
       'utf8'
     )
-    fs.writeFileSync(path.join(themeRoot, 'word.svg'), '<svg id="dark-word"></svg>', 'utf8')
+    fs.writeFileSync(
+      path.join(themeRoot, 'word.svg'),
+      '<svg id="dark-word" onload="alert(1)"><foreignObject><div>x</div></foreignObject><path onclick="evil()"/></svg>',
+      'utf8'
+    )
     fs.writeFileSync(path.join(themeRoot, 'word-light.svg'), '<svg id="light-word"></svg>', 'utf8')
     fs.writeFileSync(path.join(themeRoot, 'file.svg'), '<svg id="generic"></svg>', 'utf8')
 
     const resolver = new OrcaIconThemeResolver({ pluginsDir: tmpPlugins })
-    assert.ok(resolver.resolveFileIcon('report.docx', '.docx', 'dark').svg.includes('dark-word'))
+    const darkWord = resolver.resolveFileIcon('report.docx', '.docx', 'dark').svg
+    assert.ok(darkWord.includes('dark-word'))
+    assert.equal(/<foreignObject/i.test(darkWord), false)
+    assert.equal(/\son[a-z]+\s*=/i.test(darkWord), false)
     assert.ok(resolver.resolveFileIcon('report.docx', '.docx', 'light').svg.includes('light-word'))
     assert.ok(resolver.resolveFileIcon('unknown.bin', '.bin', 'dark').svg.includes('generic'))
 

@@ -597,6 +597,31 @@ export default function activate(orca: OrcaWorkerApi): void {
       input.mode === 'system' ? 'system' : 'orca'
     const target = await resolveWorkspaceTarget(orca)
     const insideWs = isInsideWorkspace(target.workspacePath, absPath)
+    const sameSnapshotWorkspace =
+      Boolean(latestSnapshot?.workspacePath) &&
+      Boolean(target.workspacePath) &&
+      normalizePathKey(latestSnapshot!.workspacePath!) === normalizePathKey(target.workspacePath!)
+    const scannedPaths = new Set<string>()
+    if (sameSnapshotWorkspace) {
+      for (const item of [
+        ...(latestSnapshot?.deliverables || []),
+        ...(latestSnapshot?.historyDeliverables || []),
+        ...(latestSnapshot?.others || [])
+      ]) {
+        scannedPaths.add(normalizePathKey(item.absPath))
+      }
+    }
+    if (
+      (input.mode === 'system' || input.mode === 'reveal') &&
+      !insideWs &&
+      !scannedPaths.has(normalizePathKey(absPath))
+    ) {
+      return {
+        ok: false,
+        openedWith: input.mode,
+        message: '仅允许打开当前工作区或已扫描交付物列表中的文件'
+      }
+    }
     const relForOrca = target.workspacePath ? path.relative(target.workspacePath, absPath) : input.relPath
 
     if (effectiveMode === 'orca') {

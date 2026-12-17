@@ -100,3 +100,27 @@ test('additional agent config writers merge and remove safely', () => {
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('gates absent Antigravity/Qoder configs and removes empty plugin-created rule files on disable', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-gated-home-'))
+  try {
+    const cursorMcp = path.join(home, '.cursor', 'mcp.json')
+    fs.mkdirSync(path.dirname(cursorMcp), { recursive: true })
+    fs.writeFileSync(cursorMcp, JSON.stringify({ mcpServers: {} }), 'utf8')
+
+    const enabled = setChatIntegrationEnabled({ pluginRoot: home, enable: true, homeDir: home })
+    assert.equal(enabled.installedAgents?.includes('cursor'), true)
+    assert.equal(fs.existsSync(path.join(home, '.gemini')), false)
+    assert.equal(fs.existsSync(path.join(home, '.qoder')), false)
+    const cursorRule = path.join(home, '.cursor', 'rules', 'deliverables-radar.mdc')
+    assert.equal(fs.existsSync(cursorRule), true)
+    assert.ok(fs.readFileSync(cursorRule, 'utf8').includes('deliverables-radar:start'))
+
+    const disabled = setChatIntegrationEnabled({ pluginRoot: home, enable: false, homeDir: home })
+    assert.equal(disabled.installedAgents?.includes('cursor') || false, false)
+    assert.equal(fs.existsSync(cursorRule), false)
+    assert.ok(JSON.parse(fs.readFileSync(cursorMcp, 'utf8')).mcpServers)
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

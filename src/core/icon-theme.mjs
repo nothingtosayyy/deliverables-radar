@@ -21,7 +21,12 @@ export function getOrcaPluginsDir(homeDir = os.homedir()) {
 
 function sanitizeSvg(svgText) {
   if (!svgText || typeof svgText !== 'string') return ''
-  const trimmed = svgText.replace(/<script[\s\S]*?<\/script>/gi, '').trim()
+  const trimmed = svgText
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:href|xlink:href)\s*=\s*(["'])\s*javascript:[\s\S]*?\1/gi, '')
+    .trim()
   const idx = trimmed.indexOf('<svg')
   return idx >= 0 ? trimmed.slice(idx) : ''
 }

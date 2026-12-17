@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.22'
+const PLUGIN_VERSION = '0.1.23'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
@@ -190,7 +190,7 @@ const I18N = {
     optLangZh: '简体中文',
     optLangEn: 'English',
     lblChatHook: '对话末尾自动生成卡片',
-    descChatHook: '开启后，AI 结束回复时会自动尝试在聊天末尾附上交付物卡片（安全合并并备份 Antigravity ~/.gemini/config 与 Qoder CLI ~/.qoder 配置）。',
+    descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
     hookOn: '已开启对话末尾自动生成卡片',
     hookOff: '已关闭对话末尾自动生成卡片',
     showGuideAgain: '重新显示首次使用提示',
@@ -277,7 +277,7 @@ const I18N = {
     optLangZh: '简体中文',
     optLangEn: 'English',
     lblChatHook: 'Auto-card at chat end',
-    descChatHook: 'Attach a deliverable card prompt automatically after AI tool turns (safely merges and backs up Antigravity ~/.gemini/config and Qoder CLI ~/.qoder config).',
+    descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
     hookOn: 'Chat-end auto cards enabled',
     hookOff: 'Chat-end auto cards disabled',
     showGuideAgain: 'Show quick tip again',

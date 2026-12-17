@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.22-2563eb?style=flat-square" alt="version 0.1.21" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.23-2563eb?style=flat-square" alt="version 0.1.23" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
-  <img src="https://img.shields.io/badge/tests-33%20passed-16a34a?style=flat-square" alt="tests 33 passed" />
+  <img src="https://img.shields.io/badge/tests-34%20passed-16a34a?style=flat-square" alt="tests 34 passed" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" /></a>
 </p>
 
@@ -97,9 +97,38 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ## 设置与安全
 
-- 所有配置写入只操作插件自己的键（`deliverables-radar`），写前生成 `*.bak-deliverables`，关闭开关即可撤销。
-- 本地索引与会话解析结果存放在 `~/.orca/deliverables-radar/`。
-- 不会创建自定义 agent 或子代理，也不会读取或上传账号凭据；仅读取各 agent 本地会话记录以分析轮次。
+### 本地数据访问与隐私声明
+
+- **只读访问 Orca 私有 SQLite 数据库**（用于识别当前激活的顶栏会话）：
+  - `profile-state.db`（位于 Orca 配置目录，如 Windows `%APPDATA%\orca\profiles\<profile>\profile-state.db`）：仅只读查询 `profile_state_documents` / `profile_state_document_parts` 中的 `workspaceSession` 状态（`activeTabIdByWorktree`、`activeGroupIdByWorktree`、`tabGroups`），用于判断当前工作区激活的顶栏标签。
+  - `agent-session-domain.db`（位于 Orca 配置目录，如 Windows `%APPDATA%\orca\agent-session-domain.db`）：仅只读查询 `agent_session_records` 的 `record_json`，将活动聊天标签（`orcaSessionId`）映射到原生 provider 会话 ID。
+  - 访问方式全部通过 Node.js 内置 `node:sqlite` 的 `{ readOnly: true }`：**严格只读、仅本机、不写入不修改、不上传任何数据**。文件监听 `watchActiveSession` 也只观察这些数据库/WAL 文件的变化，不写入。
+  - 以上读取是因为 Orca 目前没有公开 Host API 暴露“当前激活标签/会话”；一旦 Orca 提供公开 Host API，将迁移到该 API 并移除直接数据库读取。
+- 本地读取各 Agent 的会话记录（transcript）用于分析轮次；不会读取或上传账号凭据、密钥或认证文件。
+- 不会发起额外网络请求，不会创建自定义 agent 或子代理。
+- 本地索引与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。
+- 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `system` / `reveal` 模式同样执行该限制）。
+
+### 对话集成写入范围
+
+开启「对话末尾自动生成卡片」时，只会修改**本机已安装**（对应配置/工具目录已存在）的 Agent，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。
+
+| Agent | 被修改的配置文件 |
+| --- | --- |
+| Antigravity（需已存在 `~/.gemini/config`、`~/.gemini/antigravity` 或 `~/.gemini/antigravity-cli`） | `~/.gemini/config/hooks.json`（PreInvocation/PostInvocation）、`~/.gemini/config/rules/deliverables-radar.md` |
+| Qoder CLI（需已存在 `~/.qoder`） | `~/.qoder/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder/mcp.json` |
+| Qoder CN（需已存在 `~/.qoder-cn`） | `~/.qoder-cn/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder-cn/mcp.json` |
+| Claude Code（需已存在 `~/.claude` 或 `~/.claude.json`） | `~/.claude/settings.json`（`hooks.Stop`）、`~/.claude.json`（`mcpServers`）、`~/.claude/CLAUDE.md`（标记块） |
+| Codex（需已存在 `~/.codex`） | `~/.codex/config.toml`（`[mcp_servers.deliverables-radar]`）、`~/.codex/AGENTS.md`（标记块） |
+| Gemini CLI（需已存在 `~/.gemini/settings.json` 或 `~/.gemini/tmp`） | `~/.gemini/settings.json`（`mcpServers`）、`~/.gemini/GEMINI.md`（标记块） |
+| Qwen Code（需已存在 `~/.qwen` 或 `~/.qwen-code`） | `~/.qwen/settings.json` 或 `~/.qwen-code/settings.json`（`mcpServers`）、对应目录的 `QWEN.md`（标记块） |
+| CodeBuddy（需已存在 `~/.codebuddy`） | `~/.codebuddy/settings.json`（`mcpServers`） |
+| Kiro（需已存在 `~/.kiro`） | `~/.kiro/settings/mcp.json`（`mcpServers`） |
+| Cursor（需已存在 `~/.cursor`） | `~/.cursor/mcp.json`（`mcpServers`）、`~/.cursor/rules/deliverables-radar.mdc` |
+| Copilot（需已存在 `~/.copilot`） | `~/.copilot/mcp-config.json`（`mcpServers`）、`~/.copilot/AGENTS.md`（标记块） |
+| OpenCode（需已存在 `~/.config/opencode`、`~/.local/share/opencode` 或 `~/.opencode.json`） | `~/.config/opencode/opencode.json` 或 `~/.opencode.json`（`mcp`）、`~/.config/opencode/AGENTS.md`（标记块） |
+
+> 规则文件中的标记块为 `<!-- deliverables-radar:start -->` … `<!-- deliverables-radar:end -->`；关闭时会精确移除该块，若文件仅包含该块则删除文件。
 
 ## 本地开发与验证
 
@@ -132,7 +161,7 @@ assets/        图标、截图与 README 视觉素材
 
 欢迎提交 Issue 与 Pull Request：
 
-- 参与开发前请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)
+- 参与开发前请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [AGENTS.md](./AGENTS.md)（含插件目录合规检查清单）
 - 行为准则见 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
 - 安全问题请按 [SECURITY.md](./SECURITY.md) 私下报告，不要公开披露细节
 - 提交前请运行 `orca plugin check . --json`、`orca plugin test . --json` 与 `node scripts/check-repo.mjs`

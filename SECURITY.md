@@ -23,6 +23,7 @@ Deliverables Radar 是一个本地运行的 Orca 插件：文件扫描、会话�
 
 ## 本地权限说明
 
-- 插件在 Orca 中以 `trusted-worker` 运行，只在用户主动开启「对话末尾自动生成卡片」时写入各 Agent 配置。
+- 插件在 Orca 中以 `trusted-worker` 运行，只在用户主动开启「对话末尾自动生成卡片」时写入本机已安装 Agent 的配置。
+- 插件以 `node:sqlite` 的 `readOnly: true` 只读访问 Orca 的 `profile-state.db` 与 `agent-session-domain.db`（仅用于识别当前激活会话），不写入、不上传，详见 README「本地数据访问与隐私声明」。
 - 写入前会生成 `*.bak-deliverables` 备份，并只合并/移除 `deliverables-radar` 自己的键。
 - 索引与中间状态存放在 `~/.orca/deliverables-radar/`。

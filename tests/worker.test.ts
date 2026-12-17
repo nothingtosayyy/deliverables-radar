@@ -105,6 +105,19 @@ test('separates current session vs history deliverables, freezes during working,
     })
     assert.equal(missingRes.ok, false)
     assert.equal(Object.values(missingRes).every((v) => v !== undefined), true)
+    const outsideFile = path.join(os.tmpdir(), `dr-outside-${Date.now()}.txt`)
+    fs.writeFileSync(outsideFile, 'outside')
+    try {
+      const deniedRes = await worker.request('deliverables.open', {
+        absPath: outsideFile,
+        relPath: 'outside.txt',
+        mode: 'system'
+      })
+      assert.equal(deniedRes.ok, false)
+      assert.equal(worker.host.callsOf('editor.open').length, 1)
+    } finally {
+      fs.rmSync(outsideFile, { force: true })
+    }
     assert.deepEqual(worker.refusals, [])
 
     await worker.deactivate()

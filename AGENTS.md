@@ -1,0 +1,20 @@
+# Deliverables Radar — 开发与上架合规规则
+
+以下规则来自 Orca 社区插件目录审查（Issue #1），对所有后续开发强制生效：
+
+1. **本地数据访问透明披露**
+   - 任何对 Orca 内部文件/数据库、其他工具配置或会话记录的读取，必须在 `README.md` 中明确列出：读取哪些文件/数据库、为什么需要、是否只读、是否本地完成，以及是否计划迁移到公开 Host API。
+   - 当前明确的只读 Orca 数据库访问：`profile-state.db`（`workspaceSession` 状态分片）与 `agent-session-domain.db`（`agent_session_records`），仅通过 `node:sqlite` 的 `{ readOnly: true }` 读取，用于将顶栏活动标签映射到 provider 会话；禁止写入或上传。
+2. **对话集成开关的真实作用域**
+   - 设置页开关说明与 `README.md` 必须准确列出开启后会被修改的所有 Agent 及配置文件路径；新增 Agent 集成时必须同步更新两处。
+   - 只允许写入本机实际存在的 Agent/工具目录：禁止为未安装的 Antigravity（`~/.gemini/config` 等）或 Qoder（`~/.qoder`）等工具创建配置目录。
+   - 所有写入必须只操作插件自己的键、写前备份 `*.bak-deliverables`，关闭开关时移除自己的键，并删除插件创建后变空的规则文件（例如 `~/.cursor/rules/deliverables-radar.mdc`）。
+3. **文件操作边界**
+   - `deliverables.open` 的 `system` / `reveal` 模式仅允许当前工作区或当前已扫描交付物列表内的文件，禁止借助面板请求打开任意本地路径。
+4. **不可信内容清理**
+   - 任何来自外部图标主题/文件并传给 `dangerouslySetInnerHTML` 的 SVG 必须清理 `<script>`、`<foreignObject>`、`on*` 事件属性与 `javascript:` 链接。
+5. **每次产品改动**
+   - 递增 patch 版本（`orca-plugin.json`、`src/panel/panel-ui.ts`、`src/entries/mcp-server.mjs`、README 徽章）。
+   - 更新 `docs/更新记录.md`。
+   - 运行 `orca plugin check . --json`、`orca plugin test . --json`、`node scripts/check-repo.mjs`。
+   - 新增/修改配置写入器、权限边界或 SVG/DOM 渲染逻辑时补充对应回归测试。

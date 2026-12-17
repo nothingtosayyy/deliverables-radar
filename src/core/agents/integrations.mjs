@@ -141,11 +141,18 @@ function upsertRuleBlock(file, enable, content = RULE_TEXT) {
   text = text.replace(blockRe, '').replace(/\s+$/, '')
   if (enable) {
     text = `${text ? `${text}\n\n` : ''}${RULE_START}\n${content}\n${RULE_END}\n`
-  } else if (text) {
-    text = `${text}\n`
+    writeTextWithBackup(file, text, existed)
+    return
   }
-  if (!enable && !existed) return
-  writeTextWithBackup(file, text, existed)
+  if (!text) {
+    try {
+      if (fs.existsSync(file)) fs.unlinkSync(file)
+    } catch {
+      // ignore delete failures
+    }
+    return
+  }
+  writeTextWithBackup(file, `${text}\n`, existed)
 }
 
 function hasMcpJsonProperty(file, serversKey) {
@@ -212,7 +219,7 @@ function additionalTargets(pluginRoot) {
     },
     {
       id: 'gemini',
-      present: (home) => existsAny(home, ['.gemini']),
+      present: (home) => existsAny(home, ['.gemini/settings.json', '.gemini/tmp']),
       statuses: (home) => [
         hasMcpJsonProperty(path.join(home, '.gemini', 'settings.json'), 'mcpServers'),
         hasRuleBlock(path.join(home, '.gemini', 'GEMINI.md'))

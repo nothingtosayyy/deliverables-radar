@@ -17,6 +17,18 @@ export function getQoderConfigDir(homeDir = os.homedir()) {
   return path.join(homeDir, '.qoder')
 }
 
+export function isAntigravityConfigPresent(homeDir = os.homedir()) {
+  return [
+    path.join(homeDir, '.gemini', 'config'),
+    path.join(homeDir, '.gemini', 'antigravity'),
+    path.join(homeDir, '.gemini', 'antigravity-cli')
+  ].some((dir) => fs.existsSync(dir))
+}
+
+export function isQoderConfigPresent(homeDir = os.homedir()) {
+  return fs.existsSync(path.join(homeDir, '.qoder'))
+}
+
 function isOurQoderHookEntry(hook) {
   return Boolean(
     hook &&
@@ -294,6 +306,24 @@ function updateQoderMcpServer(homeDir, opts) {
  */
 export function setChatIntegrationEnabled(opts) {
   const homeDir = opts.homeDir || os.homedir()
+
+  if (isAntigravityConfigPresent(homeDir)) {
+    updateAntigravityIntegration(opts, homeDir)
+  }
+  if (isQoderConfigPresent(homeDir)) {
+    updateQoderStopHook(homeDir, opts)
+    updateQoderMcpServer(homeDir, opts)
+  }
+  applyAdditionalAgentIntegrations({
+    pluginRoot: opts.pluginRoot,
+    enable: Boolean(opts.enable),
+    homeDir
+  })
+
+  return getIntegrationStatus(homeDir)
+}
+
+function updateAntigravityIntegration(opts, homeDir) {
   const cfgDir = getGeminiConfigDir(homeDir)
   const hooksPath = path.join(cfgDir, 'hooks.json')
   const rulesDir = path.join(cfgDir, 'rules')
@@ -345,14 +375,4 @@ export function setChatIntegrationEnabled(opts) {
       fs.unlinkSync(rulePath)
     }
   }
-
-  updateQoderStopHook(homeDir, opts)
-  updateQoderMcpServer(homeDir, opts)
-  applyAdditionalAgentIntegrations({
-    pluginRoot: opts.pluginRoot,
-    enable: Boolean(opts.enable),
-    homeDir
-  })
-
-  return getIntegrationStatus(homeDir)
 }
