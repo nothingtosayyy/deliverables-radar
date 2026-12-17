@@ -43,7 +43,15 @@ const KNOWN_INTEGRATION_AGENTS = [
   'kiro',
   'cursor',
   'copilot',
-  'opencode'
+  'opencode',
+  'opencode2',
+  'pi',
+  'omp',
+  'prime-agent',
+  'zcode',
+  'droid',
+  'grok',
+  'amp'
 ]
 
 interface WorkerSettings extends PanelSettingsState {

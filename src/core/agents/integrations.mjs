@@ -13,6 +13,14 @@ export const ADDITIONAL_AGENT_IDS = [
   'cursor',
   'copilot',
   'opencode',
+  'opencode2',
+  'pi',
+  'omp',
+  'prime-agent',
+  'zcode',
+  'droid',
+  'grok',
+  'amp',
   'qoder-cn'
 ]
 const RULE_START = '<!-- deliverables-radar:start -->'
@@ -76,6 +84,53 @@ function upsertOpenCodeMcp(file, label, enable, bin, script) {
     delete obj.mcp[MCP_SERVER_KEY]
   }
   writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
+}
+
+function upsertZcodeMcp(file, label, enable, bin, script) {
+  if (!enable && !fs.existsSync(file)) return
+  const { exists, raw, obj } = readJsonFile(file, label)
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return
+  if (!obj.mcp || typeof obj.mcp !== 'object' || Array.isArray(obj.mcp)) obj.mcp = {}
+  if (!obj.mcp.servers || typeof obj.mcp.servers !== 'object' || Array.isArray(obj.mcp.servers)) {
+    obj.mcp.servers = {}
+  }
+  if (enable) {
+    obj.mcp.servers[MCP_SERVER_KEY] = { type: 'local', command: [bin, script] }
+  } else {
+    delete obj.mcp.servers[MCP_SERVER_KEY]
+  }
+  writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
+}
+
+function upsertAmpMcp(file, label, enable, entry) {
+  if (!enable && !fs.existsSync(file)) return
+  const { exists, raw, obj } = readJsonFile(file, label)
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return
+  const key = 'amp.mcpServers'
+  if (!obj[key] || typeof obj[key] !== 'object' || Array.isArray(obj[key])) obj[key] = {}
+  if (enable) obj[key][MCP_SERVER_KEY] = entry
+  else delete obj[key][MCP_SERVER_KEY]
+  writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
+}
+
+function hasZcodeMcp(file) {
+  try {
+    if (!fs.existsSync(file)) return false
+    const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
+    return Boolean(obj?.mcp?.servers?.[MCP_SERVER_KEY])
+  } catch {
+    return false
+  }
+}
+
+function hasAmpMcp(file) {
+  try {
+    if (!fs.existsSync(file)) return false
+    const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
+    return Boolean(obj?.['amp.mcpServers']?.[MCP_SERVER_KEY])
+  } catch {
+    return false
+  }
 }
 
 function upsertCodexToml(file, enable, bin, script) {
@@ -366,9 +421,106 @@ function additionalTargets(pluginRoot) {
       }
     },
     {
-      id: 'qoder-cn',
-      present: (home) => isQoderCnCliPresent(home),
+      id: 'opencode2',
+      present: (home) => existsAny(home, ['.config/opencode', '.local/share/opencode2', '.opencode.json']),
       statuses: (home) => [
+        hasMcpJsonProperty(path.join(home, '.config', 'opencode', 'opencode.json'), 'mcp'),
+        hasRuleBlock(path.join(home, '.config', 'opencode', 'AGENTS.md'))
+      ],
+      apply: (home, enable) => {
+        const file = fs.existsSync(path.join(home, '.opencode.json'))
+          ? path.join(home, '.opencode.json')
+          : path.join(home, '.config', 'opencode', 'opencode.json')
+        upsertOpenCodeMcp(file, 'opencode.json', enable, bin, mcpScript)
+        upsertRuleBlock(path.join(home, '.config', 'opencode', 'AGENTS.md'), enable)
+      }
+    },
+    {
+      id: 'pi',
+      present: (home) => existsAny(home, ['.pi/agent', '.pi']),
+      statuses: (home) => [
+        hasMcpJsonProperty(path.join(home, '.pi', 'agent', 'mcp.json'), 'mcpServers'),
+        hasRuleBlock(path.join(home, '.pi', 'agent', 'AGENTS.md'))
+      ],
+      apply: (home, enable) => {
+        upsertJsonMcpServer(path.join(home, '.pi', 'agent', 'mcp.json'), '~/.pi/agent/mcp.json', enable, {
+          command: bin,
+          args: [mcpScript]
+        })
+        upsertRuleBlock(path.join(home, '.pi', 'agent', 'AGENTS.md'), enable)
+      }
+    },
+    {
+      id: 'omp',
+      present: (home) => existsAny(home, ['.omp/agent', '.omp']),
+      statuses: (home) => [
+        hasMcpJsonProperty(path.join(home, '.omp', 'agent', 'mcp.json'), 'mcpServers'),
+        hasRuleBlock(path.join(home, '.omp', 'agent', 'AGENTS.md'))
+      ],
+      apply: (home, enable) => {
+        upsertJsonMcpServer(path.join(home, '.omp', 'agent', 'mcp.json'), '~/.omp/agent/mcp.json', enable, {
+          command: bin,
+          args: [mcpScript]
+        })
+        upsertRuleBlock(path.join(home, '.omp', 'agent', 'AGENTS.md'), enable)
+      }
+    },
+    {
+      id: 'prime-agent',
+      present: (home) => existsAny(home, ['.prime/agent', '.prime']),
+      statuses: (home) => [
+        hasMcpJsonProperty(path.join(home, '.prime', 'agent', 'mcp.json'), 'mcpServers'),
+        hasRuleBlock(path.join(home, '.prime', 'agent', 'AGENTS.md'))
+      ],
+      apply: (home, enable) => {
+        upsertJsonMcpServer(path.join(home, '.prime', 'agent', 'mcp.json'), '~/.prime/agent/mcp.json', enable, {
+          command: bin,
+          args: [mcpScript]
+        })
+        upsertRuleBlock(path.join(home, '.prime', 'agent', 'AGENTS.md'), enable)
+      }
+    },
+    {
+      id: 'zcode',
+      present: (home) => existsAny(home, ['.zcode']),
+      statuses: (home) => [hasZcodeMcp(path.join(home, '.zcode', 'cli', 'config.json'))],
+      apply: (home, enable) => {
+        upsertZcodeMcp(path.join(home, '.zcode', 'cli', 'config.json'), '~/.zcode/cli/config.json', enable, bin, mcpScript)
+      }
+    },
+    {
+      id: 'droid',
+      present: (home) => existsAny(home, ['.factory']),
+      statuses: (home) => [hasMcpJsonProperty(path.join(home, '.factory', 'mcp.json'), 'mcpServers')],
+      apply: (home, enable) => {
+        upsertJsonMcpServer(path.join(home, '.factory', 'mcp.json'), '~/.factory/mcp.json', enable, {
+          command: bin,
+          args: [mcpScript]
+        })
+      }
+    },
+    {
+      id: 'grok',
+      present: (home) => existsAny(home, ['.grok']),
+      statuses: (home) => [hasCodexSection(path.join(home, '.grok', 'config.toml'))],
+      apply: (home, enable) => {
+        upsertCodexToml(path.join(home, '.grok', 'config.toml'), enable, bin, mcpScript)
+      }
+    },
+    {
+      id: 'amp',
+      present: (home) => existsAny(home, ['.config/amp']),
+      statuses: (home) => [hasAmpMcp(path.join(home, '.config', 'amp', 'settings.json'))],
+      apply: (home, enable) => {
+        upsertAmpMcp(path.join(home, '.config', 'amp', 'settings.json'), '~/.config/amp/settings.json', enable, {
+          command: bin,
+          args: [mcpScript]
+        })
+      }
+    },
+    {
+      id: 'qoder-cn',
+      present: (home) => isQoderCnCliPresent(home),      statuses: (home) => [
         hasOurStopHook(path.join(home, '.qoder-cn', 'settings.json')),
         hasMcpJsonProperty(path.join(home, '.qoder-cn', 'settings.json'), 'mcpServers'),
         hasMcpJsonProperty(path.join(home, '.qoder-cn', 'mcp.json'), 'mcpServers')

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.28-2563eb?style=flat-square" alt="version 0.1.28" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.29-2563eb?style=flat-square" alt="version 0.1.29" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
@@ -39,21 +39,22 @@
 
 ## 支持的 Agent
 
-Orca 当前支持的 26 个 agent 均已登记，按已验证能力分级：
+Orca 当前支持的 **28 个 Agent** 均已登记，按实际解析能力分级：
 
 | 能力 | Agent |
 | --- | --- |
-| **真实轮次解析 + 精确格式** | Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、Qwen Code、OpenCode / OpenCode2、ZCode、Pi / OMP / Prime Agent、Copilot、DSH |
-| **目录探测 + 通用 JSON/JSONL 事件解析** | Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes |
+| **专用解析器（精确格式）** | Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、OpenCode / OpenCode 2、ZCode |
+| **目录探测 + 通用 JSON/JSONL 事件解析** | Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code |
 | **云端优先，工作区扫描兜底** | Devin（若本地无会话记录，自动降级为工作区文件扫描） |
 
-**对话尾卡片集成**（在设置中一键开启，安全合并并备份现有配置）：
+**对话尾卡片集成**（仅列出 Orca 当前可用的 Agent，在设置中按 Agent 开启，安全合并并备份现有配置）：
 
-- Hook 型：Antigravity、Qoder、Qoder CN、Claude Code
-- MCP + 规则型：Codex、Gemini CLI、Kiro、Cursor、Copilot、OpenCode、Qwen Code、CodeBuddy
-- 其余 agent：自动使用工作区文件扫描兜底，或由 agent 手动调用 MCP 工具 `deliverables_summarize`
+- Hook 型：Antigravity、Qoder / Qoder CN、Claude Code
+- MCP + 规则型：Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent
+- MCP 型：ZCode、Droid、Grok、Amp
+- 其余 8 个 Agent（MiMo Code、Devin、Kimi、Muse、DSH、JCode、Hermes、Command Code）暂无自动对话尾集成：右侧栏仍可查看轮次解析结果，或由 Agent 手动调用 MCP 工具 `deliverables_summarize`
 
-> 限制说明：未提供本地会话记录的云端 agent 无法做到真实轮次归属；通用事件解析对未实测 agent 仅覆盖常见 JSON/JSONL 结构。
+> 限制说明：未提供本地会话记录的云端 Agent 无法做到真实轮次归属；通用事件解析对未实测 Agent 仅覆盖常见 JSON/JSONL 结构。
 
 ## 工作原理
 
@@ -126,7 +127,14 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 | Kiro（需已存在 `~/.kiro`） | `~/.kiro/settings/mcp.json`（`mcpServers`） |
 | Cursor（需已存在 `~/.cursor`） | `~/.cursor/mcp.json`（`mcpServers`）、`~/.cursor/rules/deliverables-radar.mdc` |
 | Copilot（需已存在 `~/.copilot`） | `~/.copilot/mcp-config.json`（`mcpServers`）、`~/.copilot/AGENTS.md`（标记块） |
-| OpenCode（需已存在 `~/.config/opencode`、`~/.local/share/opencode` 或 `~/.opencode.json`） | `~/.config/opencode/opencode.json` 或 `~/.opencode.json`（`mcp`）、`~/.config/opencode/AGENTS.md`（标记块） |
+| OpenCode / OpenCode 2（需已存在 `~/.config/opencode`、`~/.local/share/opencode`、`~/.local/share/opencode2` 或 `~/.opencode.json`） | `~/.config/opencode/opencode.json` 或 `~/.opencode.json`（`mcp`）、`~/.config/opencode/AGENTS.md`（标记块） |
+| Pi（需已存在 `~/.pi/agent` 或 `~/.pi`） | `~/.pi/agent/mcp.json`（`mcpServers`）、`~/.pi/agent/AGENTS.md`（标记块） |
+| OMP（需已存在 `~/.omp/agent` 或 `~/.omp`） | `~/.omp/agent/mcp.json`（`mcpServers`）、`~/.omp/agent/AGENTS.md`（标记块） |
+| Prime Agent（需已存在 `~/.prime/agent` 或 `~/.prime`） | `~/.prime/agent/mcp.json`（`mcpServers`）、`~/.prime/agent/AGENTS.md`（标记块） |
+| ZCode（需已存在 `~/.zcode`） | `~/.zcode/cli/config.json`（`mcp.servers`） |
+| Droid（需已存在 `~/.factory`） | `~/.factory/mcp.json`（`mcpServers`） |
+| Grok（需已存在 `~/.grok`） | `~/.grok/config.toml`（`[mcp_servers.deliverables-radar]`） |
+| Amp（需已存在 `~/.config/amp`） | `~/.config/amp/settings.json`（`amp.mcpServers`） |
 
 > 规则文件中的标记块为 `<!-- deliverables-radar:start -->` … `<!-- deliverables-radar:end -->`；关闭时会精确移除该块，若文件仅包含该块则删除文件。
 

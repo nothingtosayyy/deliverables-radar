@@ -22,6 +22,16 @@ export const AGENT_CATALOG = [
     format: 'claude-jsonl',
     searchRoots: ['.claude/projects']
   },
+  { id: 'amp', label: 'Amp', level: 'L1', card: 'mcp', kind: 'jsonl', format: 'auto', searchRoots: ['.local/share/amp/threads', '.amp/threads'], extraRoots: [{ rel: '.local/share/amp/threads', kind: 'json', format: 'auto' }, { rel: '.amp/threads', kind: 'json', format: 'auto' }] },
+  {
+    id: 'command-code',
+    label: 'Command Code',
+    level: 'L1',
+    card: 'none',
+    kind: 'jsonl',
+    format: 'auto',
+    searchRoots: ['.commandcode/projects', '.command-code/projects']
+  },
   {
     id: 'codebuddy',
     label: 'CodeBuddy',
@@ -53,7 +63,7 @@ export const AGENT_CATALOG = [
   {
     id: 'qwen-code',
     label: 'Qwen Code',
-    level: 'L2',
+    level: 'L1',
     card: 'mcp',
     kind: 'jsonl',
     format: 'auto',
@@ -84,7 +94,7 @@ export const AGENT_CATALOG = [
   {
     id: 'pi',
     label: 'Pi',
-    level: 'L2',
+    level: 'L1',
     card: 'mcp',
     kind: 'jsonl',
     format: 'pi-jsonl',
@@ -94,7 +104,7 @@ export const AGENT_CATALOG = [
     id: 'mimo-code',
     label: 'MiMo Code',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.mimo/projects', '.mimo-code/projects', '.mimo/sessions', '.mimo-code/sessions']
@@ -121,7 +131,7 @@ export const AGENT_CATALOG = [
     id: 'devin',
     label: 'Devin',
     level: 'L0',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.devin/sessions', '.config/devin/sessions']
@@ -129,7 +139,7 @@ export const AGENT_CATALOG = [
   {
     id: 'omp',
     label: 'OMP',
-    level: 'L2',
+    level: 'L1',
     card: 'mcp',
     kind: 'jsonl',
     format: 'pi-jsonl',
@@ -138,7 +148,7 @@ export const AGENT_CATALOG = [
   {
     id: 'prime-agent',
     label: 'Prime Agent',
-    level: 'L2',
+    level: 'L1',
     card: 'mcp',
     kind: 'jsonl',
     format: 'pi-jsonl',
@@ -147,7 +157,7 @@ export const AGENT_CATALOG = [
   {
     id: 'copilot',
     label: 'Copilot',
-    level: 'L2',
+    level: 'L1',
     card: 'mcp',
     kind: 'jsonl',
     format: 'copilot-events',
@@ -166,7 +176,7 @@ export const AGENT_CATALOG = [
     id: 'kimi',
     label: 'Kimi',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.kimi/projects', '.kimi/sessions', '.kimi']
@@ -175,7 +185,7 @@ export const AGENT_CATALOG = [
     id: 'muse',
     label: 'Muse',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.muse/sessions', '.muse']
@@ -193,7 +203,7 @@ export const AGENT_CATALOG = [
     id: 'dsh',
     label: 'DSH',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'dsh-events',
     zst: true,
@@ -203,7 +213,7 @@ export const AGENT_CATALOG = [
     id: 'jcode',
     label: 'JCode',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.jcode/sessions', '.jcode']
@@ -221,7 +231,7 @@ export const AGENT_CATALOG = [
     id: 'hermes',
     label: 'Hermes',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.hermes/sessions', '.hermes']

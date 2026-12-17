@@ -10,8 +10,8 @@ import { discoverAgentTranscripts } from '../src/core/agents/locator.mjs'
 test('catalog covers every Orca-supported agent id', () => {
   const expected = [
     'claude', 'codebuddy', 'codex', 'qoder', 'qoder-cn', 'qwen-code', 'gemini', 'antigravity',
-    'opencode', 'opencode2', 'pi', 'mimo-code', 'droid', 'grok', 'devin', 'omp', 'prime-agent',
-    'copilot', 'cursor', 'kimi', 'muse', 'zcode', 'dsh', 'jcode', 'kiro', 'hermes'
+    'amp', 'command-code', 'opencode', 'opencode2', 'pi', 'mimo-code', 'droid', 'grok', 'devin',
+    'omp', 'prime-agent', 'copilot', 'cursor', 'kimi', 'muse', 'zcode', 'dsh', 'jcode', 'kiro', 'hermes'
   ]
   assert.equal(AGENT_CATALOG.length, expected.length)
   const ids = new Set(AGENT_CATALOG.map((a) => a.id))

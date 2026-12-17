@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.28'
+const PLUGIN_VERSION = '0.1.29'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
@@ -47,7 +47,15 @@ const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> =
   { id: 'qoder', label: 'Qoder CLI', vendor: 'Alibaba' },
   { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba' },
   { id: 'qwen-code', label: 'Qwen Code', vendor: 'Alibaba' },
-  { id: 'opencode', label: 'OpenCode', vendor: 'Open Source' },
+  { id: 'zcode', label: 'ZCode', vendor: 'Z.ai' },
+  { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode' },
+  { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode' },
+  { id: 'amp', label: 'Amp', vendor: 'Sourcegraph' },
+  { id: 'pi', label: 'Pi', vendor: 'Pi' },
+  { id: 'omp', label: 'OMP', vendor: 'Pi' },
+  { id: 'prime-agent', label: 'Prime Agent', vendor: 'Pi' },
+  { id: 'droid', label: 'Droid', vendor: 'Factory' },
+  { id: 'grok', label: 'Grok', vendor: 'xAI' },
   { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent' },
   { id: 'kiro', label: 'Kiro', vendor: 'AWS' }
 ]
@@ -194,10 +202,10 @@ const I18N = {
     secAbout: '关于',
     lblAboutAuthor: '作者',
     lblAboutVersion: '版本',
-    lblAboutSupported: '已支持的对话对象',
-    aboutTargetQoder: '真实轮次解析：Antigravity、Qoder/Qoder CN、Claude Code、Codex、Gemini CLI、OpenCode/2、ZCode、Pi/OMP/Prime Agent、Copilot、DSH',
-    aboutTargetAgy: '对话尾卡片：Antigravity/Qoder 走 hook；Claude、Codex、Gemini、Kiro、Cursor、Copilot、OpenCode、Qwen、CodeBuddy 走 MCP+规则',
-    aboutTargetOrca: '其余 Orca agent：自动扫描工作区文件兜底（26 个 agent 已登记，可按需扩展）',
+    lblAboutSupported: '已支持的对话对象（Orca 28 个 Agent）',
+    aboutTargetQoder: '会话轮次解析：专用格式支持 Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、OpenCode / OpenCode 2、ZCode；通用 JSON/JSONL 支持 Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code；Devin 使用工作区扫描兜底。',
+    aboutTargetAgy: '对话尾卡片集成：Hook 型支持 Antigravity、Qoder / Qoder CN、Claude Code；MCP+规则型支持 Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent；MCP 型支持 ZCode、Droid、Grok、Amp。仅显示 Orca 当前可用的 Agent。',
+    aboutTargetOrca: '其余 8 个 Orca Agent（MiMo Code、Devin、Kimi、Muse、DSH、JCode、Hermes、Command Code）暂无自动对话尾集成：右侧栏仍可查看轮次解析结果，或由 Agent 手动调用 MCP 工具 deliverables_summarize。',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
     aboutClose: '关闭',
@@ -291,10 +299,10 @@ const I18N = {
     secAbout: 'About',
     lblAboutAuthor: 'Author',
     lblAboutVersion: 'Version',
-    lblAboutSupported: 'Supported Chat Targets',
-    aboutTargetQoder: 'Real turn parsing: Antigravity, Qoder/Qoder CN, Claude Code, Codex, Gemini CLI, OpenCode/2, ZCode, Pi/OMP/Prime Agent, Copilot, DSH',
-    aboutTargetAgy: 'Chat-tail card: hook for Antigravity/Qoder; MCP+rule for Claude, Codex, Gemini, Kiro, Cursor, Copilot, OpenCode, Qwen, CodeBuddy',
-    aboutTargetOrca: 'Other Orca agents: workspace file scan fallback (all 26 catalogued)',
+    lblAboutSupported: 'Supported Chat Targets (all 28 Orca agents)',
+    aboutTargetQoder: 'Turn parsing: dedicated formats for Antigravity, Qoder / Qoder CN, Claude Code, CodeBuddy, Codex, Gemini CLI, OpenCode / OpenCode 2 and ZCode; generic JSON/JSONL for Pi / OMP / Prime Agent, Copilot, DSH, Qwen Code, Cursor, Kimi, MiMo Code, Droid, Grok, Muse, JCode, Kiro, Hermes, Amp and Command Code; Devin falls back to workspace scan.',
+    aboutTargetAgy: 'Chat-tail integrations: hook-based for Antigravity, Qoder / Qoder CN, Claude Code; MCP + rule for Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot, OpenCode / OpenCode 2, Pi / OMP / Prime Agent; MCP-only for ZCode, Droid, Grok and Amp. Only agents currently available in Orca are shown.',
+    aboutTargetOrca: 'The remaining 8 Orca agents (MiMo Code, Devin, Kimi, Muse, DSH, JCode, Hermes, Command Code) have no automatic chat-tail integration yet: side-panel turn parsing still works, or the agent can call the deliverables_summarize MCP tool manually.',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
     aboutClose: 'Close',

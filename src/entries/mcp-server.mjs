@@ -10,14 +10,14 @@ import { getDeliverablesIndexDir } from '../core/hook-installer.mjs'
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.28'
+  version: '0.1.29'
 }
 
 const TOOLS = [
   {
     name: 'deliverables_summarize',
     description:
-      'Collect, filter out intermediate process scripts, rank deliverables by user intent and relevance, update the Orca Deliverables sidebar, and emit a ::orca-visual inline deliverable card for the end of the chat reply.',
+      'Call this tool once near the end of any turn that creates or updates user-facing deliverables (documents, reports, spreadsheets, diagrams, HTML previews, exported images, or requested code artifacts). It collects and ranks deliverables, filters out intermediate process scripts, updates the Orca Deliverables sidebar, and returns the exact ::orca-visual inline deliverable card line to include at the very bottom of your final reply.',
     inputSchema: {
       type: 'object',
       properties: {

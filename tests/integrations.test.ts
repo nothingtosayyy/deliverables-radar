@@ -30,11 +30,19 @@ test('additional agent config writers merge and remove safely', () => {
     write('.qoder-cn/bin/qoderclicn', 'cli')
     const qwenSettings = write('.qwen/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const codebuddySettings = write('.codebuddy/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
+    const piMcp = write('.pi/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
+    const ompMcp = write('.omp/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
+    const primeMcp = write('.prime/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
+    const zcodeConfig = write('.zcode/cli/config.json', JSON.stringify({ mcp: { servers: {} } }, null, 2))
+    const droidMcp = write('.factory/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
+    const grokToml = write('.grok/config.toml', 'model = "grok"\n')
+    const ampSettings = write('.config/amp/settings.json', JSON.stringify({ 'amp.mode': 'smart' }, null, 2))
 
     const enabled = setChatIntegrationEnabled({ pluginRoot: home, enable: true, homeDir: home })
     assert.equal(enabled.hookInstalled, true)
     for (const id of [
-      'claude', 'codex', 'gemini', 'qwen-code', 'codebuddy', 'kiro', 'cursor', 'copilot', 'opencode', 'qoder-cn'
+      'claude', 'codex', 'gemini', 'qwen-code', 'codebuddy', 'kiro', 'cursor', 'copilot', 'opencode',
+      'opencode2', 'pi', 'omp', 'prime-agent', 'zcode', 'droid', 'grok', 'amp', 'qoder-cn'
     ]) {
       assert.equal(enabled.installedAgents?.includes(id), true, `expected ${id} installed`)
     }
@@ -76,6 +84,17 @@ test('additional agent config writers merge and remove safely', () => {
     assert.ok(qoderCnObj.mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(qwenSettings, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(codebuddySettings, 'utf8')).mcpServers['deliverables-radar'])
+    assert.ok(JSON.parse(fs.readFileSync(piMcp, 'utf8')).mcpServers['deliverables-radar'])
+    assert.ok(JSON.parse(fs.readFileSync(ompMcp, 'utf8')).mcpServers['deliverables-radar'])
+    assert.ok(JSON.parse(fs.readFileSync(primeMcp, 'utf8')).mcpServers['deliverables-radar'])
+    const zcodeObj = JSON.parse(fs.readFileSync(zcodeConfig, 'utf8'))
+    assert.equal(zcodeObj.mcp.servers['deliverables-radar'].type, 'local')
+    assert.ok(zcodeObj.mcp.servers['deliverables-radar'].command.some((c) => c.includes('mcp-server.mjs')))
+    assert.ok(JSON.parse(fs.readFileSync(droidMcp, 'utf8')).mcpServers['deliverables-radar'])
+    assert.ok(fs.readFileSync(grokToml, 'utf8').includes('[mcp_servers.deliverables-radar]'))
+    const ampObj = JSON.parse(fs.readFileSync(ampSettings, 'utf8'))
+    assert.equal(ampObj['amp.mode'], 'smart')
+    assert.ok(ampObj['amp.mcpServers']['deliverables-radar'])
 
     const disabled = setChatIntegrationEnabled({ pluginRoot: home, enable: false, homeDir: home })
     assert.equal(disabled.hookInstalled, false)
@@ -96,6 +115,11 @@ test('additional agent config writers merge and remove safely', () => {
     assert.ok(opencodeAfter.mcp.old)
     assert.equal(opencodeAfter.mcp['deliverables-radar'], undefined)
     assert.equal(JSON.parse(fs.readFileSync(qoderCnSettings, 'utf8')).hooks.Stop, undefined)
+    assert.equal(JSON.parse(fs.readFileSync(piMcp, 'utf8')).mcpServers['deliverables-radar'], undefined)
+    assert.equal(JSON.parse(fs.readFileSync(zcodeConfig, 'utf8')).mcp.servers['deliverables-radar'], undefined)
+    assert.equal(JSON.parse(fs.readFileSync(droidMcp, 'utf8')).mcpServers['deliverables-radar'], undefined)
+    assert.equal(fs.readFileSync(grokToml, 'utf8').includes('mcp_servers.deliverables-radar'), false)
+    assert.equal(JSON.parse(fs.readFileSync(ampSettings, 'utf8'))['amp.mcpServers']['deliverables-radar'], undefined)
     assert.equal(getIntegrationStatus(home).hookInstalled, false)
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
