@@ -102,21 +102,41 @@ function lastNativeSessionId(record) {
  * @param {() => void} onChange
  * @returns {() => void}
  */
+function pickActiveTabFromGroups(groups, activeGroupId) {
+  if (!Array.isArray(groups) || groups.length === 0) return ''
+  const match =
+    (activeGroupId && groups.find((g) => g && g.id === activeGroupId)) || groups[0]
+  return typeof match?.activeTabId === 'string' ? match.activeTabId : ''
+}
+
 export function watchActiveSession(workspaceId, onChange, options = {}) {
   const home = options.home || os.homedir()
   const bases = options.baseDir ? [options.baseDir] : getOrcaBaseDirs(home)
   const watchers = []
-  let timer = null
+  let cooldownTimer = null
+  let pendingTrailing = false
+  const emit = () => {
+    infoCache.clear()
+    try {
+      onChange()
+    } catch {
+      // ignore listener errors
+    }
+  }
   const trigger = () => {
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => {
-      timer = null
-      try {
-        onChange()
-      } catch {
-        // ignore listener errors
-      }
-    }, 30)
+    if (!cooldownTimer) {
+      // Leading edge fires immediately on the first DB write, then coalesces burst writes.
+      emit()
+      cooldownTimer = setTimeout(() => {
+        cooldownTimer = null
+        if (pendingTrailing) {
+          pendingTrailing = false
+          emit()
+        }
+      }, 20)
+      return
+    }
+    pendingTrailing = true
   }
   for (const base of bases) {
     if (!base) continue
@@ -140,7 +160,8 @@ export function watchActiveSession(workspaceId, onChange, options = {}) {
     if (attached) break
   }
   return () => {
-    if (timer) clearTimeout(timer)
+    if (cooldownTimer) clearTimeout(cooldownTimer)
+    pendingTrailing = false
     for (const watcher of watchers) {
       try {
         watcher.close()
@@ -163,13 +184,22 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
     const profileDb = options.profileDb || findProfileStateDbCached(base)
     const domainDb = options.domainDb || path.join(base, 'agent-session-domain.db')
     if (!profileDb || !fs.existsSync(profileDb)) continue
-    const stamps = fileStamps([profileDb, `${profileDb}-wal`, domainDb, `${domainDb}-wal`])
+    const stamps = fileStamps([
+      profileDb,
+      `${profileDb}-wal`,
+      `${profileDb}-shm`,
+      domainDb,
+      `${domainDb}-wal`,
+      `${domainDb}-shm`
+    ])
     const cacheKey = `${base}|${workspaceId}`
-    const cachedInfo = infoCache.get(cacheKey)
+    const cachedInfo = !options.bypassCache ? infoCache.get(cacheKey) : null
     if (cachedInfo && cachedInfo.stamps === stamps) return cachedInfo.info
 
     let payload = null
     const activeTabMap = {}
+    const activeGroupMap = {}
+    const tabGroupsMap = {}
     try {
       const ps = new sqlite.DatabaseSync(profileDb, { readOnly: true })
       try {
@@ -178,15 +208,23 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
         if (payload?.activeTabIdByWorktree && typeof payload.activeTabIdByWorktree === 'object') {
           Object.assign(activeTabMap, payload.activeTabIdByWorktree)
         }
+        if (payload?.activeGroupIdByWorktree && typeof payload.activeGroupIdByWorktree === 'object') {
+          Object.assign(activeGroupMap, payload.activeGroupIdByWorktree)
+        }
+        if (payload?.tabGroups && typeof payload.tabGroups === 'object') {
+          Object.assign(tabGroupsMap, payload.tabGroups)
+        }
         const partRows = ps
           .prepare('SELECT part_key, payload FROM profile_state_document_parts WHERE domain = ?')
           .all('workspaceSession')
         for (const part of partRows) {
           try {
             const keys = JSON.parse(part.part_key)
-            if (Array.isArray(keys) && keys[0] === 'activeTabIdByWorktree' && keys.length === 2) {
-              activeTabMap[keys[1]] = part.payload ? JSON.parse(part.payload) : null
-            }
+            if (!Array.isArray(keys) || keys.length !== 2) continue
+            const parsedVal = part.payload ? JSON.parse(part.payload) : null
+            if (keys[0] === 'activeTabIdByWorktree') activeTabMap[keys[1]] = parsedVal
+            else if (keys[0] === 'activeGroupIdByWorktree') activeGroupMap[keys[1]] = parsedVal
+            else if (keys[0] === 'tabGroups') tabGroupsMap[keys[1]] = parsedVal
           } catch {
             // ignore malformed part
           }
@@ -203,10 +241,14 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
     }
     if (!payload) continue
 
-    const map = activeTabMap
     const workspaceKey = String(workspaceId)
     const baseWorktreeKey = workspaceKey.split('::workspace:')[0]
-    let tabId = map[workspaceKey] || map[baseWorktreeKey] || ''
+    let tabId =
+      pickActiveTabFromGroups(tabGroupsMap[workspaceKey], activeGroupMap[workspaceKey]) ||
+      pickActiveTabFromGroups(tabGroupsMap[baseWorktreeKey], activeGroupMap[baseWorktreeKey]) ||
+      activeTabMap[workspaceKey] ||
+      activeTabMap[baseWorktreeKey] ||
+      ''
     if (!tabId && payload.activeWorktreeId === workspaceKey) tabId = payload.activeTabId || ''
     if (!tabId) continue
 

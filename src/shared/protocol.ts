@@ -44,6 +44,7 @@ export interface DeliverablesSnapshot {
   updatedAtMs: number
   refreshedNotice?: boolean
   turnKey?: string
+  sessionSignature?: string
 }
 
 declare module 'orca' {

@@ -103,3 +103,58 @@ test('watchActiveSession notifies when Orca profile state changes', async () => 
     fs.rmSync(fakeBase, { recursive: true, force: true })
   }
 })
+
+test('prefers tabGroups activeTabId over stale activeTabIdByWorktree', () => {
+  const fakeBase = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-orca-groups-'))
+  try {
+    const require = createRequire(import.meta.url)
+    const { DatabaseSync } = require('node:sqlite')
+    const profileDir = path.join(fakeBase, 'profiles', 'local-default')
+    fs.mkdirSync(profileDir, { recursive: true })
+    const profileDb = path.join(profileDir, 'profile-state.db')
+    const ps = new DatabaseSync(profileDb)
+    ps.exec(`
+      CREATE TABLE profile_state_documents (domain TEXT, payload TEXT);
+      CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT);
+    `)
+    ps.prepare('INSERT INTO profile_state_documents VALUES (?, ?)').run('workspaceSession', '{}')
+    const worktree = 'repo::C:\\workspace\\daily'
+    ps.prepare('INSERT INTO profile_state_document_parts VALUES (?, ?, ?)').run(
+      'workspaceSession',
+      JSON.stringify(['activeTabIdByWorktree', worktree]),
+      JSON.stringify('stale-terminal-tab-id')
+    )
+    ps.prepare('INSERT INTO profile_state_document_parts VALUES (?, ?, ?)').run(
+      'workspaceSession',
+      JSON.stringify(['activeGroupIdByWorktree', worktree]),
+      JSON.stringify('group-2')
+    )
+    ps.prepare('INSERT INTO profile_state_document_parts VALUES (?, ?, ?)').run(
+      'workspaceSession',
+      JSON.stringify(['tabGroups', worktree]),
+      JSON.stringify([
+        { id: 'group-1', activeTabId: 'structured-agent-session-orca-old' },
+        { id: 'group-2', activeTabId: 'structured-agent-session-orca-new' }
+      ])
+    )
+    ps.close()
+
+    const domainDb = path.join(fakeBase, 'agent-session-domain.db')
+    const ad = new DatabaseSync(domainDb)
+    ad.exec('CREATE TABLE agent_session_records (session_id TEXT, record_json TEXT)')
+    ad.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run(
+      'orca-new',
+      JSON.stringify({
+        provider: 'antigravity',
+        providerConversationTitle: { providerSessionId: 'native-new' }
+      })
+    )
+    ad.close()
+
+    const info = getActiveSessionInfo(worktree, { baseDir: fakeBase })
+    assert.equal(info?.tabId, 'structured-agent-session-orca-new')
+    assert.equal(info?.providerSessionId, 'native-new')
+  } finally {
+    fs.rmSync(fakeBase, { recursive: true, force: true })
+  }
+})

@@ -319,7 +319,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     watchedWorkspaceId = workspaceId
     stopSessionWatch = watchActiveSession(workspaceId, () => {
-      const info = getActiveSessionInfo(workspaceId, { home: os.homedir() })
+      const info = getActiveSessionInfo(workspaceId, { home: os.homedir(), bypassCache: true })
       const nextSig = info?.key || ''
       if (!nextSig || nextSig === watchedSignature) return
       watchedSignature = nextSig
@@ -374,7 +374,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         icons: {},
         settings: panelSettings,
         integration,
-        updatedAtMs: Date.now()
+        updatedAtMs: Date.now(),
+        sessionSignature: ''
       }
       latestSnapshot = empty
       await updateStatusBar(empty)
@@ -382,6 +383,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
 
     const wsKey = target.workspaceId || target.workspacePath
+    cachedPollWorkspaceId = target.workspaceId
+    const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir(), bypassCache: true })
+    ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
+    const sessionSignature = activeSession?.key || ''
     const cachedConfirmed = confirmedByWorkspace.get(wsKey)
     const hostWorking = await isWorkspaceAgentWorking(orca, target.workspaceId)
 
@@ -390,14 +395,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       const frozen: DeliverablesSnapshot = {
         ...cachedConfirmed.snapshot,
         settings: panelSettings,
-        integration
+        integration,
+        sessionSignature
       }
       latestSnapshot = frozen
       return frozen
     }
 
-    const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir() })
-    ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
     const agentSessionIds = await getPreferredSessionIds(orca, target.workspaceId)
     const preferredSessionIds: string[] = []
     if (activeSession?.providerSessionId) preferredSessionIds.push(activeSession.providerSessionId)
@@ -418,7 +422,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       const frozen: DeliverablesSnapshot = {
         ...cachedConfirmed.snapshot,
         settings: panelSettings,
-        integration
+        integration,
+        sessionSignature
       }
       latestSnapshot = frozen
       return frozen
@@ -537,6 +542,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       settings: panelSettings,
       integration,
       updatedAtMs: Date.now(),
+      sessionSignature,
       ...(turnKey ? { turnKey } : {}),
       ...(didChangeConfirmed ? { refreshedNotice: true } : {})
     }

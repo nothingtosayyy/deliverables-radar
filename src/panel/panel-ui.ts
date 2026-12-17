@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.20'
+const PLUGIN_VERSION = '0.1.21'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 
@@ -377,13 +377,20 @@ function App() {
   const [pollIssue, setPollIssue] = useState<boolean>(false)
 
   const shellRef = useRef<HTMLDivElement | null>(null)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const loadingTextRef = useRef<HTMLSpanElement | null>(null)
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
   const lastSigRef = useRef<string>('')
   const lastAutoClipRef = useRef<string>('')
   const scanSeqRef = useRef<number>(0)
   const sessionSigRef = useRef<string | null>(null)
+  const activeWorkspaceIdRef = useRef<string | null>(null)
+  const workspaceInitRef = useRef<boolean>(false)
+  const pollEpochRef = useRef<number>(0)
 
   const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
+  const tRef = useRef<LangStrings>(t)
+  tRef.current = t
 
   const notify = useCallback((text: string, status: 'success' | 'info' | 'error' = 'success') => {
     setToast({ text, status })
@@ -442,6 +449,13 @@ function App() {
         const langStrings = I18N[resolveLang(snap.settings?.language)]
         setToast({ text: langStrings.refreshedToast(snap.deliverables.length), status: 'info' })
       }
+      if (snap.sessionSignature !== undefined) {
+        sessionSigRef.current = snap.sessionSignature
+      }
+      if (snap.workspaceId) {
+        activeWorkspaceIdRef.current = snap.workspaceId
+      }
+      pollEpochRef.current += 1
       lastSigRef.current = nextSig
       setSnapshot(snap)
     },
@@ -452,10 +466,17 @@ function App() {
     async (opts: { modeOverride?: 'light' | 'dark'; forceRefresh?: boolean; notifyToast?: boolean; switching?: boolean } = {}) => {
       const seq = scanSeqRef.current + 1
       scanSeqRef.current = seq
+      pollEpochRef.current += 1
       const shell = shellRef.current
       if (shell) {
         shell.classList.add('dr-loading-active')
         shell.classList.toggle('dr-switching-active', Boolean(opts.switching))
+      }
+      if (overlayRef.current) {
+        overlayRef.current.setAttribute('aria-hidden', 'false')
+      }
+      if (loadingTextRef.current) {
+        loadingTextRef.current.textContent = opts.switching ? tRef.current.switching : tRef.current.scanning
       }
       setIsScanning(true)
       if (opts.switching) setIsSwitching(true)
@@ -466,6 +487,9 @@ function App() {
         if (currentShell) {
           currentShell.classList.remove('dr-loading-active')
           currentShell.classList.remove('dr-switching-active')
+        }
+        if (overlayRef.current) {
+          overlayRef.current.setAttribute('aria-hidden', 'true')
         }
         setIsScanning(false)
         setIsSwitching(false)
@@ -513,12 +537,25 @@ function App() {
     const d3 = window.orca.plugin.on('deliverables.sessionSwitch', (payload) => {
       const sig = (payload as { signature?: string })?.signature || ''
       if (sig) sessionSigRef.current = sig
+      pollEpochRef.current += 1
       void refresh({ forceRefresh: true, notifyToast: false, switching: true })
+    })
+    const d4 = window.orca.on('workspace.changed', (payload) => {
+      const nextWsId = payload?.context?.workspaceId ?? null
+      if (!workspaceInitRef.current) {
+        workspaceInitRef.current = true
+        if (nextWsId) activeWorkspaceIdRef.current = nextWsId
+        return
+      }
+      if (nextWsId === activeWorkspaceIdRef.current) return
+      activeWorkspaceIdRef.current = nextWsId
+      void refresh({ forceRefresh: false, notifyToast: false, switching: true })
     })
     return () => {
       d1.dispose()
       d2.dispose()
       d3.dispose()
+      d4.dispose()
     }
   }, [applyIncomingSnapshot, refresh])
 
@@ -528,13 +565,14 @@ function App() {
     const poll = async () => {
       if (stopped || inFlight || document.hidden) return
       inFlight = true
+      const epoch = pollEpochRef.current
       try {
         const res = (await window.orca.plugin.request(
           'deliverables.sessionSignature',
           {},
           { timeoutMs: 2000 }
         )) as { signature?: string }
-        if (stopped) return
+        if (stopped || epoch !== pollEpochRef.current) return
         setPollIssue(false)
         const sig = res?.signature || ''
         if (!sig) return
@@ -566,15 +604,6 @@ function App() {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [refresh])
-
-  const loadingLabelRef = useRef<HTMLDivElement | null>(null)
-    useEffect(() => {
-    // Keep the loading label text synced with switching/scanning state without waiting for a render.
-    const el = loadingLabelRef.current
-    if (!el) return
-    const text = el.querySelector('.dr-loading-text')
-    if (text) text.textContent = isSwitching ? t.switching : t.scanning
-  }, [isSwitching, isScanning, t])
 
   const dismissGuide = useCallback(() => {
     setGuideDismissed(true)
@@ -1228,6 +1257,7 @@ function App() {
       h(
         'div',
         {
+          ref: overlayRef,
           className: 'dr-loading-overlay',
           role: 'status',
           'aria-live': 'polite',
@@ -1237,10 +1267,10 @@ function App() {
           'div',
           { className: 'dr-loading-box' },
           h('span', { className: 'dr-spinner dr-spinner-lg', 'aria-hidden': 'true' }),
-          h('div', { ref: loadingLabelRef },
-            h(Text, { type: 'supporting', size: 'sm', color: 'secondary' },
-              h('span', { className: 'dr-loading-text' }, isSwitching ? t.switching : t.scanning)
-            )
+          h(
+            Text,
+            { type: 'supporting', size: 'sm', color: 'secondary' },
+            h('span', { ref: loadingTextRef, className: 'dr-loading-text' }, isSwitching ? t.switching : t.scanning)
           )
         )
       ),
