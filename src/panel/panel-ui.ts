@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.38'
+const PLUGIN_VERSION = '0.1.39'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -205,8 +205,8 @@ const I18N = {
     aboutExpBadge: '实验性支持（Beta）',
     aboutExpAgents: 'Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok',
     aboutExpDesc: '处于实验性支持（Beta）阶段，可能存在轻微适配偏差，仅影响交付物的识别与展示效率。可在「设置 → Agent 支持」中通过各工具的总开关开启或关闭全部功能。',
-    aboutPrivacyNote: '纯本地运行，不上传对话内容或工作区文件，不发起额外网络请求。',
-    aboutContribNote: '不同 Agent 的日志格式与适配规则仍在持续完善中，欢迎到 GitHub 提交 Issue、补充适配或一起参与共建。',
+    aboutPrivacyNote: '本地运行，不上传对话内容或工作区文件，不发起额外网络请求。',
+    aboutContribNote: '欢迎一起参与共建。',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
     aboutClose: '关闭',
@@ -314,8 +314,8 @@ const I18N = {
     aboutExpBadge: 'Experimental (Beta)',
     aboutExpAgents: 'Claude Code, Codex, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok',
     aboutExpDesc: 'In Beta: minor integration differences may occur and only affect deliverable detection and display efficiency. Use each agent\'s master switch in Settings → Agent Support to toggle all features.',
-    aboutPrivacyNote: 'Runs 100% locally with no external network requests or workspace uploads.',
-    aboutContribNote: 'Agent transcript formats and adapters continue to evolve—feel free to open issues, share feedback, or contribute on GitHub.',
+    aboutPrivacyNote: 'Runs locally with no external network requests or workspace uploads.',
+    aboutContribNote: 'Welcome to contribute together on GitHub.',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
     aboutClose: 'Close',
