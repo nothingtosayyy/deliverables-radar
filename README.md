@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.34-2563eb?style=flat-square" alt="version 0.1.34" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.35-2563eb?style=flat-square" alt="version 0.1.35" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-39%20passed-16a34a?style=flat-square" alt="tests 39 passed" />
@@ -46,7 +46,6 @@ Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧�
 | **完整支持** | Antigravity | Orca Chat 模式 + 右侧栏交付物归集 + 回复末尾卡片 |
 | **完整支持** | Qoder CLI | Orca 终端模式 + 右侧栏交付物归集与轮次解析 |
 | **实验性支持（Beta）** | Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok | 右侧栏交付物归集 + 回复末尾卡片（Orca Chat 模式） |
-| **实验性支持（Beta）** | ZCode、Prime Agent | 右侧栏交付物归集与轮次解析（Orca 终端模式） |
 
 > 说明：在「设置 → Agent 支持」中，常规支持与实验性支持列表均清晰可见；每个 Agent 由唯一总开关控制全部功能，关闭后该工具会话窗口内的右侧栏同步停用，并清理插件写入的配置项。只有当前环境中已在 Orca 安装并启用的工具才会开放开关，未安装项仅只读展示状态，不会写入任何本地配置目录。
 
@@ -106,7 +105,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### Agent 总开关与本地配置写入范围
 
-在「设置」→「Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 12 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
+在「设置」→「Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 10 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
@@ -120,8 +119,6 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 | OpenCode / OpenCode 2（需已存在 `~/.config/opencode`、`~/.local/share/opencode`、`~/.local/share/opencode2` 或 `~/.opencode.json`） | `~/.config/opencode/opencode.json` 或 `~/.opencode.json`（`mcp`）、`~/.config/opencode/AGENTS.md`（标记块） |
 | Pi（需已存在 `~/.pi/agent` 或 `~/.pi`） | `~/.pi/agent/mcp.json`（`mcpServers`）、`~/.pi/agent/AGENTS.md`（标记块） |
 | OMP（需已存在 `~/.omp/agent` 或 `~/.omp`） | `~/.omp/agent/mcp.json`（`mcpServers`）、`~/.omp/agent/AGENTS.md`（标记块） |
-| Prime Agent（需已存在 `~/.prime/agent` 或 `~/.prime`） | `~/.prime/agent/mcp.json`（`mcpServers`）、`~/.prime/agent/AGENTS.md`（标记块） |
-| ZCode（需已存在 `~/.zcode`） | `~/.zcode/cli/config.json`（`mcp.servers`） |
 | Grok（需已存在 `~/.grok`） | `~/.grok/config.toml`（`[mcp_servers.deliverables-radar]`） |
 
 > 规则文件中的标记块为 `<!-- deliverables-radar:start -->` … `<!-- deliverables-radar:end -->`；关闭时会精确移除该块，若文件仅包含该块则删除文件。

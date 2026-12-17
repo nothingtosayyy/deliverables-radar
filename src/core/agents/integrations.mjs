@@ -13,8 +13,6 @@ export const ADDITIONAL_AGENT_IDS = [
   'opencode2',
   'pi',
   'omp',
-  'prime-agent',
-  'zcode',
   'grok',
   'qoder-cn'
 ]
@@ -82,22 +80,6 @@ function upsertOpenCodeMcp(file, label, enable, bin, script) {
   writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
 }
 
-function upsertZcodeMcp(file, label, enable, bin, script) {
-  if (!enable && !fs.existsSync(file)) return
-  const { exists, raw, obj } = readJsonFile(file, label)
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return
-  if (!obj.mcp || typeof obj.mcp !== 'object' || Array.isArray(obj.mcp)) obj.mcp = {}
-  if (!obj.mcp.servers || typeof obj.mcp.servers !== 'object' || Array.isArray(obj.mcp.servers)) {
-    obj.mcp.servers = {}
-  }
-  if (enable) {
-    obj.mcp.servers[MCP_SERVER_KEY] = { type: 'local', command: [bin, script] }
-  } else {
-    delete obj.mcp.servers[MCP_SERVER_KEY]
-  }
-  writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
-}
-
 function upsertAmpMcp(file, label, enable, entry) {
   if (!enable && !fs.existsSync(file)) return
   const { exists, raw, obj } = readJsonFile(file, label)
@@ -107,16 +89,6 @@ function upsertAmpMcp(file, label, enable, entry) {
   if (enable) obj[key][MCP_SERVER_KEY] = entry
   else delete obj[key][MCP_SERVER_KEY]
   writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
-}
-
-function hasZcodeMcp(file) {
-  try {
-    if (!fs.existsSync(file)) return false
-    const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return Boolean(obj?.mcp?.servers?.[MCP_SERVER_KEY])
-  } catch {
-    return false
-  }
 }
 
 function upsertCodexToml(file, enable, bin, script) {
@@ -387,29 +359,6 @@ function additionalTargets(pluginRoot) {
           args: [mcpScript]
         })
         upsertRuleBlock(path.join(home, '.omp', 'agent', 'AGENTS.md'), enable)
-      }
-    },
-    {
-      id: 'prime-agent',
-      present: (home) => existsAny(home, ['.prime/agent', '.prime']),
-      statuses: (home) => [
-        hasMcpJsonProperty(path.join(home, '.prime', 'agent', 'mcp.json'), 'mcpServers'),
-        hasRuleBlock(path.join(home, '.prime', 'agent', 'AGENTS.md'))
-      ],
-      apply: (home, enable) => {
-        upsertJsonMcpServer(path.join(home, '.prime', 'agent', 'mcp.json'), '~/.prime/agent/mcp.json', enable, {
-          command: bin,
-          args: [mcpScript]
-        })
-        upsertRuleBlock(path.join(home, '.prime', 'agent', 'AGENTS.md'), enable)
-      }
-    },
-    {
-      id: 'zcode',
-      present: (home) => existsAny(home, ['.zcode']),
-      statuses: (home) => [hasZcodeMcp(path.join(home, '.zcode', 'cli', 'config.json'))],
-      apply: (home, enable) => {
-        upsertZcodeMcp(path.join(home, '.zcode', 'cli', 'config.json'), '~/.zcode/cli/config.json', enable, bin, mcpScript)
       }
     },
     {

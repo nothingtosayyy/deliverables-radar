@@ -30,15 +30,13 @@ test('additional agent config writers merge and remove safely', () => {
     const codebuddySettings = write('.codebuddy/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const piMcp = write('.pi/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const ompMcp = write('.omp/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
-    const primeMcp = write('.prime/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
-    const zcodeConfig = write('.zcode/cli/config.json', JSON.stringify({ mcp: { servers: {} } }, null, 2))
     const grokToml = write('.grok/config.toml', 'model = "grok"\n')
 
     const enabled = setChatIntegrationEnabled({ pluginRoot: home, enable: true, homeDir: home })
     assert.equal(enabled.hookInstalled, true)
     for (const id of [
       'claude', 'codex', 'codebuddy', 'copilot', 'opencode',
-      'opencode2', 'pi', 'omp', 'prime-agent', 'zcode', 'grok', 'qoder-cn'
+      'opencode2', 'pi', 'omp', 'grok', 'qoder-cn'
     ]) {
       assert.equal(enabled.installedAgents?.includes(id), true, `expected ${id} installed`)
     }
@@ -72,10 +70,6 @@ test('additional agent config writers merge and remove safely', () => {
     assert.ok(JSON.parse(fs.readFileSync(codebuddySettings, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(piMcp, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(ompMcp, 'utf8')).mcpServers['deliverables-radar'])
-    assert.ok(JSON.parse(fs.readFileSync(primeMcp, 'utf8')).mcpServers['deliverables-radar'])
-    const zcodeObj = JSON.parse(fs.readFileSync(zcodeConfig, 'utf8'))
-    assert.equal(zcodeObj.mcp.servers['deliverables-radar'].type, 'local')
-    assert.ok(zcodeObj.mcp.servers['deliverables-radar'].command.some((c) => c.includes('mcp-server.mjs')))
     assert.ok(fs.readFileSync(grokToml, 'utf8').includes('[mcp_servers.deliverables-radar]'))
 
     const disabled = setChatIntegrationEnabled({ pluginRoot: home, enable: false, homeDir: home })
@@ -96,7 +90,6 @@ test('additional agent config writers merge and remove safely', () => {
     assert.equal(opencodeAfter.mcp['deliverables-radar'], undefined)
     assert.equal(JSON.parse(fs.readFileSync(qoderCnSettings, 'utf8')).hooks.Stop, undefined)
     assert.equal(JSON.parse(fs.readFileSync(piMcp, 'utf8')).mcpServers['deliverables-radar'], undefined)
-    assert.equal(JSON.parse(fs.readFileSync(zcodeConfig, 'utf8')).mcp.servers['deliverables-radar'], undefined)
     assert.equal(fs.readFileSync(grokToml, 'utf8').includes('mcp_servers.deliverables-radar'), false)
     assert.equal(getIntegrationStatus(home).hookInstalled, false)
   } finally {
@@ -232,10 +225,12 @@ test('filters integration status to agents available in Orca', () => {
 test('integration catalog, panel UI, and Orca 28-agent lists stay aligned', () => {
   assert.equal(AGENT_CATALOG.length, 28)
   assert.deepEqual(CORE_INTEGRATION_IDS, ['antigravity', 'qoder'])
-  assert.equal(ADDITIONAL_AGENT_IDS.length, 12)
+  assert.equal(ADDITIONAL_AGENT_IDS.length, 10)
   assert.deepEqual(KNOWN_INTEGRATION_AGENTS, [...CORE_INTEGRATION_IDS, ...ADDITIONAL_AGENT_IDS])
   assert.equal(KNOWN_INTEGRATION_AGENTS.includes('amp'), false)
   assert.equal(KNOWN_INTEGRATION_AGENTS.includes('gemini'), false)
+  assert.equal(KNOWN_INTEGRATION_AGENTS.includes('zcode'), false)
+  assert.equal(KNOWN_INTEGRATION_AGENTS.includes('prime-agent'), false)
 
   const panelPath = path.resolve(process.cwd(), 'src', 'panel', 'panel-ui.ts')
   const panelSource = fs.readFileSync(panelPath, 'utf8')

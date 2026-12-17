@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.34'
+const PLUGIN_VERSION = '0.1.35'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -53,10 +53,8 @@ const AGENT_INTEGRATIONS: Array<{
   { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent', tier: 'ready', chatSurface: true },
   { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
   { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
-  { id: 'zcode', label: 'ZCode', vendor: 'Z.ai', tier: 'ready', chatSurface: false },
   { id: 'pi', label: 'Pi', vendor: 'Pi', tier: 'ready', chatSurface: true },
   { id: 'omp', label: 'OMP', vendor: 'Pi', tier: 'ready', chatSurface: true },
-  { id: 'prime-agent', label: 'Prime Agent', vendor: 'Pi', tier: 'ready', chatSurface: false },
   { id: 'copilot', label: 'Copilot', vendor: 'GitHub', tier: 'ready', chatSurface: true },
   { id: 'grok', label: 'Grok', vendor: 'xAI', tier: 'partial', chatSurface: true }
 ]
@@ -205,7 +203,7 @@ const I18N = {
     aboutCoreAgents: 'Antigravity（Chat + 右侧栏）、Qoder CLI（终端 + 右侧栏）',
     aboutCoreDesc: '完整支持会话轮次解析与右侧栏交付物归集；在支持 Orca Chat 模式的工具中同时提供回复末尾卡片。',
     aboutExpBadge: '实验性支持（Beta）',
-    aboutExpAgents: 'Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok（Chat + 右侧栏）；ZCode、Prime Agent（终端 + 右侧栏）',
+    aboutExpAgents: 'Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok',
     aboutExpDesc: '在「设置 → Agent 支持」中通过唯一总开关控制每个工具的全部功能；关闭后，该工具会话窗口内的右侧栏将同步停用。',
     aboutPrivacyNote: '纯本地运行，不上传对话内容或工作区文件，不发起额外网络请求。',
     aboutGithub: 'GitHub 仓库',
@@ -225,7 +223,7 @@ const I18N = {
     descAgentIntegrations: '每个 Agent 的总开关控制该工具在本插件中的全部功能：开启后提供右侧栏交付物归集、轮次解析，并在支持 Orca Chat 模式的工具中自动配置回复末尾卡片；关闭后在该 Agent 会话窗口中右侧栏将停用，同时清理插件本地配置（写前自动备份 *.bak-deliverables，路径详见 README）。',
     integrationNoAvailable: '未检测到可用的核心 Agent。',
     experimentalIntegrations: '实验性支持',
-    experimentalHint: '以下工具处于实验性支持（Beta）阶段，仅对当前 Orca 环境中已安装并启用的工具开放开关；其中 ZCode、Prime Agent 在 Orca 中仅支持终端模式（提供右侧栏归集，不含 Chat 卡片）。',
+    experimentalHint: '以下工具处于实验性支持（Beta）阶段，仅对当前 Orca 环境中已安装并启用的工具开放开关。',
     integrationUnavailableBadge: '未安装或未启用',
     integrationInfoTitle: '功能开关说明',
     integrationEnabledChat: '已启用（右侧栏 + Chat 卡片）',
@@ -313,7 +311,7 @@ const I18N = {
     aboutCoreAgents: 'Antigravity (Chat + Sidebar), Qoder CLI (Terminal + Sidebar)',
     aboutCoreDesc: 'Full turn-level transcript parsing and sidebar deliverable tracking, plus end-of-reply cards on Orca Chat-capable agents.',
     aboutExpBadge: 'Experimental (Beta)',
-    aboutExpAgents: 'Claude Code, Codex, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok (Chat + Sidebar); ZCode, Prime Agent (Terminal + Sidebar)',
+    aboutExpAgents: 'Claude Code, Codex, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok',
     aboutExpDesc: 'Each agent is controlled by a single master switch under Settings → Agent Support; disabling turns off the sidebar in that agent\'s sessions.',
     aboutPrivacyNote: 'Runs 100% locally with no external network requests or workspace uploads.',
     aboutGithub: 'GitHub Repository',
@@ -333,7 +331,7 @@ const I18N = {
     descAgentIntegrations: 'Each master switch controls all plugin features for that agent: enabling provides sidebar tracking, turn parsing, and chat-end cards for Orca Chat-capable agents; disabling makes the sidebar unavailable in that agent\'s sessions and cleans up plugin config entries (*.bak-deliverables backup; paths in README).',
     integrationNoAvailable: 'No available core agents detected.',
     experimentalIntegrations: 'Experimental support',
-    experimentalHint: 'Experimental agents are in Beta and switches appear only when active in Orca. ZCode and Prime Agent run in terminal mode only in Orca (sidebar tracking without Chat cards).',
+    experimentalHint: 'Experimental agents are in Beta and switches appear only when active in Orca.',
     integrationUnavailableBadge: 'Not installed',
     integrationInfoTitle: 'Agent control details',
     integrationEnabledChat: 'Enabled (sidebar + Chat cards)',
