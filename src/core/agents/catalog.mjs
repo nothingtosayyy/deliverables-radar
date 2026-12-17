@@ -22,7 +22,7 @@ export const AGENT_CATALOG = [
     format: 'claude-jsonl',
     searchRoots: ['.claude/projects']
   },
-  { id: 'amp', label: 'Amp', level: 'L1', card: 'mcp', kind: 'jsonl', format: 'auto', searchRoots: ['.local/share/amp/threads', '.amp/threads'], extraRoots: [{ rel: '.local/share/amp/threads', kind: 'json', format: 'auto' }, { rel: '.amp/threads', kind: 'json', format: 'auto' }] },
+  { id: 'amp', label: 'Amp', level: 'L1', card: 'none', kind: 'jsonl', format: 'auto', searchRoots: ['.local/share/amp/threads', '.amp/threads'], extraRoots: [{ rel: '.local/share/amp/threads', kind: 'json', format: 'auto' }, { rel: '.amp/threads', kind: 'json', format: 'auto' }] },
   {
     id: 'command-code',
     label: 'Command Code',
@@ -64,7 +64,7 @@ export const AGENT_CATALOG = [
     id: 'qwen-code',
     label: 'Qwen Code',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.qwen/projects', '.qwen-code/projects'],
@@ -113,7 +113,7 @@ export const AGENT_CATALOG = [
     id: 'droid',
     label: 'Droid',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.factory/sessions', '.droid/sessions']
@@ -167,7 +167,7 @@ export const AGENT_CATALOG = [
     id: 'cursor',
     label: 'Cursor',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.cursor/projects', '.cursor/chats', '.cursor']
@@ -222,7 +222,7 @@ export const AGENT_CATALOG = [
     id: 'kiro',
     label: 'Kiro',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'auto',
     searchRoots: ['.kiro/sessions', '.kiro/storage', '.kiro']

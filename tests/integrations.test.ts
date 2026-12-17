@@ -22,27 +22,22 @@ test('additional agent config writers merge and remove safely', () => {
     )
     const codexAgents = write('.codex/AGENTS.md', '# Codex notes\n')
     const geminiSettings = write('.gemini/settings.json', JSON.stringify({ theme: 'dark', mcpServers: {} }, null, 2))
-    const kiroMcp = write('.kiro/settings/mcp.json', JSON.stringify({ mcpServers: { pencil: { command: 'p' } } }, null, 2))
-    const cursorMcp = write('.cursor/mcp.json', JSON.stringify({ mcpServers: { c: {} } }, null, 2))
     const copilotMcp = write('.copilot/mcp-config.json', JSON.stringify({ mcpServers: { cp: {} } }, null, 2))
     const opencodeJson = write('.config/opencode/opencode.json', JSON.stringify({ mcp: { old: { type: 'local' } } }, null, 2))
     const qoderCnSettings = write('.qoder-cn/settings.json', JSON.stringify({ model: { name: 'auto' } }, null, 2))
     write('.qoder-cn/bin/qoderclicn', 'cli')
-    const qwenSettings = write('.qwen/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const codebuddySettings = write('.codebuddy/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const piMcp = write('.pi/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const ompMcp = write('.omp/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const primeMcp = write('.prime/agent/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const zcodeConfig = write('.zcode/cli/config.json', JSON.stringify({ mcp: { servers: {} } }, null, 2))
-    const droidMcp = write('.factory/mcp.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const grokToml = write('.grok/config.toml', 'model = "grok"\n')
-    const ampSettings = write('.config/amp/settings.json', JSON.stringify({ 'amp.mode': 'smart' }, null, 2))
 
     const enabled = setChatIntegrationEnabled({ pluginRoot: home, enable: true, homeDir: home })
     assert.equal(enabled.hookInstalled, true)
     for (const id of [
-      'claude', 'codex', 'gemini', 'qwen-code', 'codebuddy', 'kiro', 'cursor', 'copilot', 'opencode',
-      'opencode2', 'pi', 'omp', 'prime-agent', 'zcode', 'droid', 'grok', 'amp', 'qoder-cn'
+      'claude', 'codex', 'gemini', 'codebuddy', 'copilot', 'opencode',
+      'opencode2', 'pi', 'omp', 'prime-agent', 'zcode', 'grok', 'qoder-cn'
     ]) {
       assert.equal(enabled.installedAgents?.includes(id), true, `expected ${id} installed`)
     }
@@ -63,14 +58,9 @@ test('additional agent config writers merge and remove safely', () => {
     assert.ok(toml.includes('mcp-server.mjs'))
     assert.ok(fs.readFileSync(codexAgents, 'utf8').includes('deliverables-radar:start'))
 
-    const kiroObj = JSON.parse(fs.readFileSync(kiroMcp, 'utf8'))
-    assert.ok(kiroObj.mcpServers.pencil)
-    assert.ok(kiroObj.mcpServers['deliverables-radar'])
     const geminiObj = JSON.parse(fs.readFileSync(geminiSettings, 'utf8'))
     assert.equal(geminiObj.theme, 'dark')
     assert.ok(geminiObj.mcpServers['deliverables-radar'])
-    assert.ok(JSON.parse(fs.readFileSync(cursorMcp, 'utf8')).mcpServers.c)
-    assert.ok(JSON.parse(fs.readFileSync(cursorMcp, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(copilotMcp, 'utf8')).mcpServers.cp)
 
     const opencodeObj = JSON.parse(fs.readFileSync(opencodeJson, 'utf8'))
@@ -82,7 +72,6 @@ test('additional agent config writers merge and remove safely', () => {
     assert.equal(qoderCnObj.model.name, 'auto')
     assert.ok(qoderCnObj.hooks.Stop.length === 1)
     assert.ok(qoderCnObj.mcpServers['deliverables-radar'])
-    assert.ok(JSON.parse(fs.readFileSync(qwenSettings, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(codebuddySettings, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(piMcp, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(JSON.parse(fs.readFileSync(ompMcp, 'utf8')).mcpServers['deliverables-radar'])
@@ -90,11 +79,7 @@ test('additional agent config writers merge and remove safely', () => {
     const zcodeObj = JSON.parse(fs.readFileSync(zcodeConfig, 'utf8'))
     assert.equal(zcodeObj.mcp.servers['deliverables-radar'].type, 'local')
     assert.ok(zcodeObj.mcp.servers['deliverables-radar'].command.some((c) => c.includes('mcp-server.mjs')))
-    assert.ok(JSON.parse(fs.readFileSync(droidMcp, 'utf8')).mcpServers['deliverables-radar'])
     assert.ok(fs.readFileSync(grokToml, 'utf8').includes('[mcp_servers.deliverables-radar]'))
-    const ampObj = JSON.parse(fs.readFileSync(ampSettings, 'utf8'))
-    assert.equal(ampObj['amp.mode'], 'smart')
-    assert.ok(ampObj['amp.mcpServers']['deliverables-radar'])
 
     const disabled = setChatIntegrationEnabled({ pluginRoot: home, enable: false, homeDir: home })
     assert.equal(disabled.hookInstalled, false)
@@ -109,17 +94,13 @@ test('additional agent config writers merge and remove safely', () => {
     assert.ok(tomlAfter.includes('[mcp_servers.node_repl]'))
     assert.equal(tomlAfter.includes('[mcp_servers.deliverables-radar]'), false)
     assert.ok(fs.readFileSync(codexAgents, 'utf8').includes('# Codex notes'))
-    assert.equal(JSON.parse(fs.readFileSync(kiroMcp, 'utf8')).mcpServers['deliverables-radar'], undefined)
-    assert.ok(JSON.parse(fs.readFileSync(kiroMcp, 'utf8')).mcpServers.pencil)
     const opencodeAfter = JSON.parse(fs.readFileSync(opencodeJson, 'utf8'))
     assert.ok(opencodeAfter.mcp.old)
     assert.equal(opencodeAfter.mcp['deliverables-radar'], undefined)
     assert.equal(JSON.parse(fs.readFileSync(qoderCnSettings, 'utf8')).hooks.Stop, undefined)
     assert.equal(JSON.parse(fs.readFileSync(piMcp, 'utf8')).mcpServers['deliverables-radar'], undefined)
     assert.equal(JSON.parse(fs.readFileSync(zcodeConfig, 'utf8')).mcp.servers['deliverables-radar'], undefined)
-    assert.equal(JSON.parse(fs.readFileSync(droidMcp, 'utf8')).mcpServers['deliverables-radar'], undefined)
     assert.equal(fs.readFileSync(grokToml, 'utf8').includes('mcp_servers.deliverables-radar'), false)
-    assert.equal(JSON.parse(fs.readFileSync(ampSettings, 'utf8'))['amp.mcpServers']['deliverables-radar'], undefined)
     assert.equal(getIntegrationStatus(home).hookInstalled, false)
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
@@ -129,22 +110,22 @@ test('additional agent config writers merge and remove safely', () => {
 test('gates absent Antigravity/Qoder configs and removes empty plugin-created rule files on disable', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-gated-home-'))
   try {
-    const cursorMcp = path.join(home, '.cursor', 'mcp.json')
-    fs.mkdirSync(path.dirname(cursorMcp), { recursive: true })
-    fs.writeFileSync(cursorMcp, JSON.stringify({ mcpServers: {} }), 'utf8')
+    const copilotMcp = path.join(home, '.copilot', 'mcp-config.json')
+    fs.mkdirSync(path.dirname(copilotMcp), { recursive: true })
+    fs.writeFileSync(copilotMcp, JSON.stringify({ mcpServers: {} }), 'utf8')
 
     const enabled = setChatIntegrationEnabled({ pluginRoot: home, enable: true, homeDir: home })
-    assert.equal(enabled.installedAgents?.includes('cursor'), true)
+    assert.equal(enabled.installedAgents?.includes('copilot'), true)
     assert.equal(fs.existsSync(path.join(home, '.gemini')), false)
     assert.equal(fs.existsSync(path.join(home, '.qoder')), false)
-    const cursorRule = path.join(home, '.cursor', 'rules', 'deliverables-radar.mdc')
-    assert.equal(fs.existsSync(cursorRule), true)
-    assert.ok(fs.readFileSync(cursorRule, 'utf8').includes('deliverables-radar:start'))
+    const copilotRule = path.join(home, '.copilot', 'AGENTS.md')
+    assert.equal(fs.existsSync(copilotRule), true)
+    assert.ok(fs.readFileSync(copilotRule, 'utf8').includes('deliverables-radar:start'))
 
     const disabled = setChatIntegrationEnabled({ pluginRoot: home, enable: false, homeDir: home })
-    assert.equal(disabled.installedAgents?.includes('cursor') || false, false)
-    assert.equal(fs.existsSync(cursorRule), false)
-    assert.ok(JSON.parse(fs.readFileSync(cursorMcp, 'utf8')).mcpServers)
+    assert.equal(disabled.installedAgents?.includes('copilot') || false, false)
+    assert.equal(fs.existsSync(copilotRule), false)
+    assert.ok(JSON.parse(fs.readFileSync(copilotMcp, 'utf8')).mcpServers)
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }

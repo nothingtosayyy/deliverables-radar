@@ -7,10 +7,7 @@ export const ADDITIONAL_AGENT_IDS = [
   'claude',
   'codex',
   'gemini',
-  'qwen-code',
   'codebuddy',
-  'kiro',
-  'cursor',
   'copilot',
   'opencode',
   'opencode2',
@@ -18,9 +15,7 @@ export const ADDITIONAL_AGENT_IDS = [
   'omp',
   'prime-agent',
   'zcode',
-  'droid',
   'grok',
-  'amp',
   'qoder-cn'
 ]
 const RULE_START = '<!-- deliverables-radar:start -->'
@@ -118,16 +113,6 @@ function hasZcodeMcp(file) {
     if (!fs.existsSync(file)) return false
     const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
     return Boolean(obj?.mcp?.servers?.[MCP_SERVER_KEY])
-  } catch {
-    return false
-  }
-}
-
-function hasAmpMcp(file) {
-  try {
-    if (!fs.existsSync(file)) return false
-    const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return Boolean(obj?.['amp.mcpServers']?.[MCP_SERVER_KEY])
   } catch {
     return false
   }
@@ -333,23 +318,6 @@ function additionalTargets(pluginRoot) {
       }
     },
     {
-      id: 'qwen-code',
-      present: (home) => existsAny(home, ['.qwen', '.qwen-code']),
-      statuses: (home) => [
-        hasMcpJsonProperty(path.join(home, '.qwen', 'settings.json'), 'mcpServers'),
-        hasMcpJsonProperty(path.join(home, '.qwen-code', 'settings.json'), 'mcpServers'),
-        hasRuleBlock(path.join(home, '.qwen', 'QWEN.md'))
-      ],
-      apply: (home, enable) => {
-        const dir = fs.existsSync(path.join(home, '.qwen-code')) && !fs.existsSync(path.join(home, '.qwen')) ? '.qwen-code' : '.qwen'
-        upsertJsonMcpServer(path.join(home, dir, 'settings.json'), `~/${dir}/settings.json`, enable, {
-          command: bin,
-          args: [mcpScript]
-        })
-        upsertRuleBlock(path.join(home, dir, 'QWEN.md'), enable)
-      }
-    },
-    {
       id: 'codebuddy',
       present: (home) => existsAny(home, ['.codebuddy']),
       statuses: (home) => [hasMcpJsonProperty(path.join(home, '.codebuddy', 'settings.json'), 'mcpServers')],
@@ -358,36 +326,6 @@ function additionalTargets(pluginRoot) {
           command: bin,
           args: [mcpScript]
         })
-      }
-    },
-    {
-      id: 'kiro',
-      present: (home) => existsAny(home, ['.kiro']),
-      statuses: (home) => [hasMcpJsonProperty(path.join(home, '.kiro', 'settings', 'mcp.json'), 'mcpServers')],
-      apply: (home, enable) => {
-        upsertJsonMcpServer(path.join(home, '.kiro', 'settings', 'mcp.json'), '~/.kiro/settings/mcp.json', enable, {
-          command: bin,
-          args: [mcpScript]
-        })
-      }
-    },
-    {
-      id: 'cursor',
-      present: (home) => existsAny(home, ['.cursor']),
-      statuses: (home) => [
-        hasMcpJsonProperty(path.join(home, '.cursor', 'mcp.json'), 'mcpServers'),
-        hasRuleBlock(path.join(home, '.cursor', 'rules', 'deliverables-radar.mdc'))
-      ],
-      apply: (home, enable) => {
-        upsertJsonMcpServer(path.join(home, '.cursor', 'mcp.json'), '~/.cursor/mcp.json', enable, {
-          command: bin,
-          args: [mcpScript]
-        })
-        upsertRuleBlock(
-          path.join(home, '.cursor', 'rules', 'deliverables-radar.mdc'),
-          enable,
-          `---\ndescription: Deliverables Radar\nalwaysApply: true\n---\n${RULE_TEXT}`
-        )
       }
     },
     {
@@ -489,33 +427,11 @@ function additionalTargets(pluginRoot) {
       }
     },
     {
-      id: 'droid',
-      present: (home) => existsAny(home, ['.factory']),
-      statuses: (home) => [hasMcpJsonProperty(path.join(home, '.factory', 'mcp.json'), 'mcpServers')],
-      apply: (home, enable) => {
-        upsertJsonMcpServer(path.join(home, '.factory', 'mcp.json'), '~/.factory/mcp.json', enable, {
-          command: bin,
-          args: [mcpScript]
-        })
-      }
-    },
-    {
       id: 'grok',
       present: (home) => existsAny(home, ['.grok']),
       statuses: (home) => [hasCodexSection(path.join(home, '.grok', 'config.toml'))],
       apply: (home, enable) => {
         upsertCodexToml(path.join(home, '.grok', 'config.toml'), enable, bin, mcpScript)
-      }
-    },
-    {
-      id: 'amp',
-      present: (home) => existsAny(home, ['.config/amp']),
-      statuses: (home) => [hasAmpMcp(path.join(home, '.config', 'amp', 'settings.json'))],
-      apply: (home, enable) => {
-        upsertAmpMcp(path.join(home, '.config', 'amp', 'settings.json'), '~/.config/amp/settings.json', enable, {
-          command: bin,
-          args: [mcpScript]
-        })
       }
     },
     {

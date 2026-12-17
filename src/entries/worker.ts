@@ -38,10 +38,7 @@ const KNOWN_INTEGRATION_AGENTS = [
   'claude',
   'codex',
   'gemini',
-  'qwen-code',
   'codebuddy',
-  'kiro',
-  'cursor',
   'copilot',
   'opencode',
   'opencode2',
@@ -49,7 +46,6 @@ const KNOWN_INTEGRATION_AGENTS = [
   'omp',
   'prime-agent',
   'zcode',
-  'droid',
   'grok',
   'amp'
 ]

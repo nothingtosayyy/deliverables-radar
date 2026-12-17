@@ -34,30 +34,26 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.30'
+const PLUGIN_VERSION = '0.1.31'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
+const CORE_INTEGRATION_IDS = new Set(['antigravity', 'qoder'])
 const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
   { id: 'claude', label: 'Claude Code', vendor: 'Anthropic' },
   { id: 'codex', label: 'Codex', vendor: 'OpenAI' },
   { id: 'copilot', label: 'GitHub Copilot', vendor: 'GitHub' },
-  { id: 'cursor', label: 'Cursor', vendor: 'Cursor' },
   { id: 'gemini', label: 'Gemini CLI', vendor: 'Google' },
   { id: 'antigravity', label: 'Antigravity', vendor: 'Google' },
   { id: 'qoder', label: 'Qoder CLI', vendor: 'Alibaba' },
   { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba' },
-  { id: 'qwen-code', label: 'Qwen Code', vendor: 'Alibaba' },
   { id: 'zcode', label: 'ZCode', vendor: 'Z.ai' },
   { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode' },
   { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode' },
-  { id: 'amp', label: 'Amp', vendor: 'Sourcegraph' },
   { id: 'pi', label: 'Pi', vendor: 'Pi' },
   { id: 'omp', label: 'OMP', vendor: 'Pi' },
   { id: 'prime-agent', label: 'Prime Agent', vendor: 'Pi' },
-  { id: 'droid', label: 'Droid', vendor: 'Factory' },
   { id: 'grok', label: 'Grok', vendor: 'xAI' },
-  { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent' },
-  { id: 'kiro', label: 'Kiro', vendor: 'AWS' }
+  { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent' }
 ]
 
 const AGENT_INTEGRATION_GROUPS: Array<{ vendor: string; agents: Array<{ id: string; label: string }> }> = []
@@ -202,10 +198,15 @@ const I18N = {
     secAbout: '关于',
     lblAboutAuthor: '作者',
     lblAboutVersion: '版本',
-    lblAboutSupported: '对话对象覆盖说明（Orca 28 个 Agent 仅完成目录登记）',
-    aboutTargetQoder: '解析适配：专用解析器 Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、OpenCode / OpenCode 2、ZCode；通用 JSON/JSONL 解析 Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code（未逐一实测）；Devin 使用工作区扫描兜底。',
-    aboutTargetAgy: '对话尾卡片集成（已实现配置写入器，共 20 个 Agent，非全部）：Hook 型 Antigravity、Qoder / Qoder CN、Claude Code；MCP+规则型 Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent；MCP 型 ZCode、Droid、Grok、Amp。设置页只显示 Orca 当前可用且已实现集成的 Agent。',
-    aboutTargetOrca: '未适配自动对话尾集成的 8 个 Orca Agent：MiMo Code、Devin、Kimi、Muse、DSH、JCode、Hermes、Command Code（本机 Orca 可用的 DSH 也尚未提供集成写入器）。这 8 个仍可通过右侧栏查看轮次解析/工作区扫描结果，或由 Agent 手动调用 MCP 工具 deliverables_summarize。',
+    lblAboutSupported: 'Agent 支持状态（Orca 28 个 Agent）',
+    aboutStatusLive: '本机实际可用且已适配',
+    aboutStatusLiveList: 'Antigravity、Qoder CLI',
+    aboutStatusReady: '代码已适配，但本机没装 CLI / 被 Orca 禁用，未实机验证',
+    aboutStatusReadyList: 'Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、ZCode、Pi、OMP、Prime Agent、Copilot',
+    aboutStatusPartial: '部分适配（仅保留 Grok）',
+    aboutStatusPartialList: 'Grok',
+    aboutStatusNone: '未完成适配（不再关注）',
+    aboutStatusNoneList: 'DSH、Devin、Kimi、MiMo Code、Muse、JCode、Hermes、Command Code、Qwen Code、Cursor、Kiro、Droid、Amp',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
     aboutClose: '关闭',
@@ -222,8 +223,11 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: '对话末尾自动生成卡片',
     descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
-    descAgentIntegrations: '仅显示 Orca 当前可用且已适配集成的 Agent（并非全部 Orca Agent）；按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables（完整路径见 README）。',
+    descAgentIntegrations: '仅显示 Orca 当前可用且已适配集成的 Agent；常规集成仅 Antigravity、Qoder CLI，其余归入实验性集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables（完整路径见 README）。',
     integrationNoAvailable: '未检测到 Orca 可用的 Agent 集成。',
+    experimentalIntegrations: '实验性 Agent 集成',
+    experimentalHint: '以下集成已写入配置但未在本机实机验证（其中 Grok 为部分适配），仅显示 Orca 当前可用的 Agent。',
+    experimentalEmpty: '当前没有 Orca 可用的实验性集成。',
     integrationInfoTitle: '集成说明',
     integrationEnabled: '已启用',
     integrationDisabled: '未启用',
@@ -299,10 +303,15 @@ const I18N = {
     secAbout: 'About',
     lblAboutAuthor: 'Author',
     lblAboutVersion: 'Version',
-    lblAboutSupported: 'Coverage notes (28 Orca agents catalogued, not all fully adapted)',
-    aboutTargetQoder: 'Parsing: dedicated parsers for Antigravity, Qoder / Qoder CN, Claude Code, CodeBuddy, Codex, Gemini CLI, OpenCode / OpenCode 2 and ZCode; generic JSON/JSONL parsing for Pi / OMP / Prime Agent, Copilot, DSH, Qwen Code, Cursor, Kimi, MiMo Code, Droid, Grok, Muse, JCode, Kiro, Hermes, Amp and Command Code (not individually verified); Devin falls back to workspace scan.',
-    aboutTargetAgy: 'Chat-tail integrations (config writers implemented for 20 agents, not all): hook-based for Antigravity, Qoder / Qoder CN, Claude Code; MCP + rule for Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot, OpenCode / OpenCode 2, Pi / OMP / Prime Agent; MCP-only for ZCode, Droid, Grok and Amp. Settings only lists agents that are currently available in Orca and have an implemented integration.',
-    aboutTargetOrca: '8 Orca agents have no automatic chat-tail integration yet: MiMo Code, Devin, Kimi, Muse, DSH, JCode, Hermes, Command Code (DSH is available in Orca on this machine, but has no integration writer yet). They still appear in side-panel turn parsing/workspace scan, or the agent can call the deliverables_summarize MCP tool manually.',
+    lblAboutSupported: 'Agent support status (28 Orca agents)',
+    aboutStatusLive: 'Locally available and adapted',
+    aboutStatusLiveList: 'Antigravity, Qoder CLI',
+    aboutStatusReady: 'Code adapted, but CLI missing locally / disabled in Orca; not live-verified',
+    aboutStatusReadyList: 'Claude Code, Codex, Gemini CLI, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, ZCode, Pi, OMP, Prime Agent, Copilot',
+    aboutStatusPartial: 'Partially adapted (only Grok retained)',
+    aboutStatusPartialList: 'Grok',
+    aboutStatusNone: 'Not adapted (no longer tracked)',
+    aboutStatusNoneList: 'DSH, Devin, Kimi, MiMo Code, Muse, JCode, Hermes, Command Code, Qwen Code, Cursor, Kiro, Droid, Amp',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
     aboutClose: 'Close',
@@ -319,8 +328,11 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: 'Auto-card at chat end',
     descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
-    descAgentIntegrations: 'Shows only agents currently available in Orca with an implemented integration (not all Orca agents): enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups (full paths in README).',
+    descAgentIntegrations: 'Shows only agents currently available in Orca with an implemented integration; core integrations are limited to Antigravity and Qoder CLI, everything else is under experimental: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups (full paths in README).',
     integrationNoAvailable: 'No Orca-available agent integrations detected.',
+    experimentalIntegrations: 'Experimental agent integrations',
+    experimentalHint: 'These integrations write config entries but were not live-verified on this machine (Grok is only partially adapted) and only appear when available in Orca.',
+    experimentalEmpty: 'No experimental integrations available in Orca right now.',
     integrationInfoTitle: 'Integration details',
     integrationEnabled: 'Enabled',
     integrationDisabled: 'Disabled',
@@ -421,6 +433,7 @@ function App() {
   const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(true)
   const [aboutOpen, setAboutOpen] = useState<boolean>(false)
   const [integrationInfoOpen, setIntegrationInfoOpen] = useState<boolean>(false)
+  const [experimentalOpen, setExperimentalOpen] = useState<boolean>(false)
   const [isScanning, setIsScanning] = useState<boolean>(false)
   const [isSwitching, setIsSwitching] = useState<boolean>(false)
   const [scanIssue, setScanIssue] = useState<{ kind: 'timeout' | 'error'; detail?: string } | null>(null)
@@ -452,6 +465,30 @@ function App() {
         agents: group.agents.filter((agent) => presentIntegrationIds.has(agent.id))
       })).filter((group) => group.agents.length > 0),
     [presentIntegrationIds]
+  )
+  const coreIntegrationGroups = useMemo(
+    () =>
+      visibleIntegrationGroups
+        .map((group) => ({
+          vendor: group.vendor,
+          agents: group.agents.filter((agent) => CORE_INTEGRATION_IDS.has(agent.id))
+        }))
+        .filter((group) => group.agents.length > 0),
+    [visibleIntegrationGroups]
+  )
+  const experimentalIntegrationGroups = useMemo(
+    () =>
+      visibleIntegrationGroups
+        .map((group) => ({
+          vendor: group.vendor,
+          agents: group.agents.filter((agent) => !CORE_INTEGRATION_IDS.has(agent.id))
+        }))
+        .filter((group) => group.agents.length > 0),
+    [visibleIntegrationGroups]
+  )
+  const experimentalAgentCount = useMemo(
+    () => experimentalIntegrationGroups.reduce((sum, group) => sum + group.agents.length, 0),
+    [experimentalIntegrationGroups]
   )
 
   const notify = useCallback((text: string, status: 'success' | 'info' | 'error' = 'success') => {
@@ -1262,39 +1299,93 @@ function App() {
                   h(
                     VStack,
                     { gap: 3 },
-                    visibleIntegrationGroups.length === 0
+                    coreIntegrationGroups.length === 0
                       ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.integrationNoAvailable)
                       : null,
-                    ...visibleIntegrationGroups.map((group) =>
+                    ...coreIntegrationGroups.map((group) =>
                       h(
                         'div',
                         { key: group.vendor, className: 'dr-vendor-group' },
-                        ...group.agents.map((agent) => {
-                          const enabled = (snapshot?.integration?.installedAgents || []).includes(agent.id)
-                          return h(Switch, {
-                            key: agent.id,
-                            label: agent.label,
-                            description: enabled ? t.integrationEnabled : t.integrationDisabled,
-                            labelPosition: 'start',
-                            labelSpacing: 'spread',
-                            width: '100%',
-                            value: enabled,
-                            onChange: async (checked: boolean) => {
-                              const res = (await window.orca.plugin.request(
-                                'deliverables.toggleAgentIntegration',
-                                { agentId: agent.id, enable: checked }
-                              )) as { ok: boolean; error?: string }
-                              if (res.ok) {
-                                notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
-                                await refresh()
-                              } else {
-                                notify(res.error || 'Failed', 'error')
-                              }
+                        ...group.agents.map((agent) => h(Switch, {
+                          key: agent.id,
+                          label: agent.label,
+                          description: (snapshot?.integration?.installedAgents || []).includes(agent.id)
+                            ? t.integrationEnabled
+                            : t.integrationDisabled,
+                          labelPosition: 'start',
+                          labelSpacing: 'spread',
+                          width: '100%',
+                          value: (snapshot?.integration?.installedAgents || []).includes(agent.id),
+                          onChange: async (checked: boolean) => {
+                            const res = (await window.orca.plugin.request(
+                              'deliverables.toggleAgentIntegration',
+                              { agentId: agent.id, enable: checked }
+                            )) as { ok: boolean; error?: string }
+                            if (res.ok) {
+                              notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
+                              await refresh()
+                            } else {
+                              notify(res.error || 'Failed', 'error')
                             }
-                          })
-                        })
+                          }
+                        }))
                       )
-                    )
+                    ),
+                    h(Divider, {}),
+                    h(
+                      HStack,
+                      { justify: 'start', align: 'center', gap: 1 },
+                      h(Button, {
+                        label: experimentalAgentCount > 0
+                          ? `${t.experimentalIntegrations} (${experimentalAgentCount})`
+                          : t.experimentalIntegrations,
+                        tooltip: t.experimentalHint,
+                        icon: experimentalOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
+                        variant: 'ghost',
+                        size: 'sm',
+                        'aria-expanded': experimentalOpen,
+                        onClick: () => setExperimentalOpen((prev) => !prev)
+                      } as Parameters<typeof Button>[0])
+                    ),
+                    experimentalOpen
+                      ? h(
+                          VStack,
+                          { gap: 2 },
+                          h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.experimentalHint),
+                          experimentalIntegrationGroups.length === 0
+                            ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.experimentalEmpty)
+                            : null,
+                          ...experimentalIntegrationGroups.map((group) =>
+                            h(
+                              'div',
+                              { key: group.vendor, className: 'dr-vendor-group' },
+                              ...group.agents.map((agent) => h(Switch, {
+                          key: agent.id,
+                          label: agent.label,
+                          description: (snapshot?.integration?.installedAgents || []).includes(agent.id)
+                            ? t.integrationEnabled
+                            : t.integrationDisabled,
+                          labelPosition: 'start',
+                          labelSpacing: 'spread',
+                          width: '100%',
+                          value: (snapshot?.integration?.installedAgents || []).includes(agent.id),
+                          onChange: async (checked: boolean) => {
+                            const res = (await window.orca.plugin.request(
+                              'deliverables.toggleAgentIntegration',
+                              { agentId: agent.id, enable: checked }
+                            )) as { ok: boolean; error?: string }
+                            if (res.ok) {
+                              notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
+                              await refresh()
+                            } else {
+                              notify(res.error || 'Failed', 'error')
+                            }
+                          }
+                        }))
+                            )
+                          )
+                        )
+                      : null
                   )
                 ),
                 h(
@@ -1438,9 +1529,23 @@ function App() {
                     VStack,
                     { gap: 2 },
                     h(Text, { type: 'label', size: 'sm' }, t.lblAboutSupported),
-                    h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, `• ${t.aboutTargetQoder}`),
-                    h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, `• ${t.aboutTargetAgy}`),
-                    h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, `• ${t.aboutTargetOrca}`)
+                    h(
+                      'div',
+                      { className: 'dr-about-status-table' },
+                      ...[
+                        [t.aboutStatusLive, t.aboutStatusLiveList],
+                        [t.aboutStatusReady, t.aboutStatusReadyList],
+                        [t.aboutStatusPartial, t.aboutStatusPartialList],
+                        [t.aboutStatusNone, t.aboutStatusNoneList]
+                      ].map(([label, agents]) =>
+                        h(
+                          'div',
+                          { key: label, className: 'dr-about-status-row' },
+                          h(Text, { type: 'label', size: 'xsm', color: 'secondary', weight: 'bold' }, label),
+                          h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, agents)
+                        )
+                      )
+                    )
                   )
                 ),
                 h(

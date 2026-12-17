@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.30-2563eb?style=flat-square" alt="version 0.1.29" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.31-2563eb?style=flat-square" alt="version 0.1.29" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
@@ -39,24 +39,22 @@
 
 ## 支持的 Agent
 
-Orca 当前 **28 个 Agent 均已完成会话目录登记**，但登记不等于全部完成精确解析或对话尾集成适配。按实际实现情况分级如下：
+当前 Agent 支持状态（共 28 个 Orca Agent；状态按当前开发机实测，换机后以本机 Orca 检测为准）：
 
-> 覆盖声明：专用解析器 10 个；通用 JSON/JSONL 解析 17 个（其中多数未逐一实测，仅覆盖常见结构）；Devin 为工作区扫描兜底。对话尾卡片集成仅实现了 20 个 Agent 的配置写入器，另外 8 个未适配（包括本机 Orca 可用的 DSH）。设置页只显示“Orca 当前可用 ∩ 插件已实现集成”的 Agent。
-
-| 能力 | Agent |
+| 状态 | Agent |
 | --- | --- |
-| **专用解析器（精确格式）** | Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、OpenCode / OpenCode 2、ZCode |
-| **目录探测 + 通用 JSON/JSONL 事件解析** | Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code |
-| **云端优先，工作区扫描兜底** | Devin（若本地无会话记录，自动降级为工作区文件扫描） |
+| **本机实际可用且已适配** | Antigravity、Qoder CLI |
+| **代码已适配，但本机没装 CLI / 被 Orca 禁用，未实机验证** | Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、ZCode、Pi、OMP、Prime Agent、Copilot |
+| **部分适配（仅保留 Grok）** | Grok |
+| **未完成适配（不再关注）** | DSH、Devin、Kimi、MiMo Code、Muse、JCode、Hermes、Command Code、Qwen Code、Cursor、Kiro、Droid、Amp |
 
-**对话尾卡片集成**（仅在设置中按 Agent 开启，安全合并并备份现有配置；共已实现 20 个 Agent，且只显示 Orca 当前可用且已适配集成的 Agent）：
+**对话尾卡片集成**（设置页默认仅显示 Antigravity、Qoder CLI；其余已实现但未实机验证的集成都折叠进「实验性 Agent 集成」）：
 
-- Hook 型：Antigravity、Qoder / Qoder CN、Claude Code
-- MCP + 规则型：Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent
-- MCP 型：ZCode、Droid、Grok、Amp
-- 其余 8 个 Agent（MiMo Code、Devin、Kimi、Muse、DSH、JCode、Hermes、Command Code）暂无自动对话尾集成：右侧栏仍可查看轮次解析结果，或由 Agent 手动调用 MCP 工具 `deliverables_summarize`
+- 常规集成：Antigravity、Qoder CLI
+- 实验性集成：Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode / OpenCode 2、Pi / OMP / Prime Agent、Copilot、Grok（Grok 仅部分适配）
+- 其余不再提供自动集成入口：DSH、Devin、Kimi、MiMo Code、Muse、JCode、Hermes、Command Code、Qwen Code、Cursor、Kiro、Droid、Amp
 
-> 限制说明：未提供本地会话记录的云端 Agent 无法做到真实轮次归属；通用事件解析对未实测 Agent 仅覆盖常见 JSON/JSONL 结构。
+> 说明：只有 Orca 当前可用（`orca agent installed`）且插件已适配的 Agent 才会出现在设置页；会话轮次解析仍按目录登记覆盖 28 个 Agent，但通用解析不代表全部验证完成。
 
 ## 工作原理
 
@@ -114,7 +112,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### 对话集成写入范围
 
-在「设置」→「对话集成」中只列出 Orca 当前检测为可用的 Agent（以 `orca agent installed` 为准；未安装 CLI 或在 Orca 设置中被禁用的 Agent 不显示），可按 Agent 分别开启或关闭集成开关。启用某个 Agent 时，还会要求对应本机配置/工具目录已存在，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。Qoder CN 仅在安装了 Orca 调用的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）时才会出现，仅存在 `~/.qoder-cn` 数据目录不算可用。
+在「设置」→「对话集成」中只列出 Orca 当前检测为可用且插件已适配的 Agent（以 `orca agent installed` 为准；未安装 CLI 或在 Orca 设置中被禁用的 Agent 不显示）；常规配置项仅 Antigravity、Qoder CLI，其余已实现集成折叠在「实验性 Agent 集成」中，可按 Agent 分别开启或关闭。启用某个 Agent 时，还会要求对应本机配置/工具目录已存在，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。Qoder CN 仅在安装了 Orca 调用的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）时才会出现，仅存在 `~/.qoder-cn` 数据目录不算可用。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
@@ -124,19 +122,14 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 | Claude Code（需已存在 `~/.claude` 或 `~/.claude.json`） | `~/.claude/settings.json`（`hooks.Stop`）、`~/.claude.json`（`mcpServers`）、`~/.claude/CLAUDE.md`（标记块） |
 | Codex（需已存在 `~/.codex`） | `~/.codex/config.toml`（`[mcp_servers.deliverables-radar]`）、`~/.codex/AGENTS.md`（标记块） |
 | Gemini CLI（需已存在 `~/.gemini/settings.json` 或 `~/.gemini/tmp`） | `~/.gemini/settings.json`（`mcpServers`）、`~/.gemini/GEMINI.md`（标记块） |
-| Qwen Code（需已存在 `~/.qwen` 或 `~/.qwen-code`） | `~/.qwen/settings.json` 或 `~/.qwen-code/settings.json`（`mcpServers`）、对应目录的 `QWEN.md`（标记块） |
 | CodeBuddy（需已存在 `~/.codebuddy`） | `~/.codebuddy/settings.json`（`mcpServers`） |
-| Kiro（需已存在 `~/.kiro`） | `~/.kiro/settings/mcp.json`（`mcpServers`） |
-| Cursor（需已存在 `~/.cursor`） | `~/.cursor/mcp.json`（`mcpServers`）、`~/.cursor/rules/deliverables-radar.mdc` |
 | Copilot（需已存在 `~/.copilot`） | `~/.copilot/mcp-config.json`（`mcpServers`）、`~/.copilot/AGENTS.md`（标记块） |
 | OpenCode / OpenCode 2（需已存在 `~/.config/opencode`、`~/.local/share/opencode`、`~/.local/share/opencode2` 或 `~/.opencode.json`） | `~/.config/opencode/opencode.json` 或 `~/.opencode.json`（`mcp`）、`~/.config/opencode/AGENTS.md`（标记块） |
 | Pi（需已存在 `~/.pi/agent` 或 `~/.pi`） | `~/.pi/agent/mcp.json`（`mcpServers`）、`~/.pi/agent/AGENTS.md`（标记块） |
 | OMP（需已存在 `~/.omp/agent` 或 `~/.omp`） | `~/.omp/agent/mcp.json`（`mcpServers`）、`~/.omp/agent/AGENTS.md`（标记块） |
 | Prime Agent（需已存在 `~/.prime/agent` 或 `~/.prime`） | `~/.prime/agent/mcp.json`（`mcpServers`）、`~/.prime/agent/AGENTS.md`（标记块） |
 | ZCode（需已存在 `~/.zcode`） | `~/.zcode/cli/config.json`（`mcp.servers`） |
-| Droid（需已存在 `~/.factory`） | `~/.factory/mcp.json`（`mcpServers`） |
 | Grok（需已存在 `~/.grok`） | `~/.grok/config.toml`（`[mcp_servers.deliverables-radar]`） |
-| Amp（需已存在 `~/.config/amp`） | `~/.config/amp/settings.json`（`amp.mcpServers`） |
 
 > 规则文件中的标记块为 `<!-- deliverables-radar:start -->` … `<!-- deliverables-radar:end -->`；关闭时会精确移除该块，若文件仅包含该块则删除文件。
 
