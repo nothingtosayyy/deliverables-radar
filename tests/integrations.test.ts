@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
-import { getIntegrationStatus, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
+import { getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
 
 test('additional agent config writers merge and remove safely', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-agent-configs-'))
@@ -120,6 +120,40 @@ test('gates absent Antigravity/Qoder configs and removes empty plugin-created ru
     assert.equal(disabled.installedAgents?.includes('cursor') || false, false)
     assert.equal(fs.existsSync(cursorRule), false)
     assert.ok(JSON.parse(fs.readFileSync(cursorMcp, 'utf8')).mcpServers)
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('per-agent integration toggles only affect the selected agent', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-per-agent-'))
+  try {
+    const write = (rel, obj) => {
+      const file = path.join(home, rel)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, JSON.stringify(obj), 'utf8')
+      return file
+    }
+    const claudeJson = write('.claude.json', { mcpServers: {} })
+    const codexToml = path.join(home, '.codex', 'config.toml')
+    fs.mkdirSync(path.dirname(codexToml), { recursive: true })
+    fs.writeFileSync(codexToml, 'model = "auto"\n', 'utf8')
+
+    const claudeOn = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'claude', enable: true, homeDir: home })
+    assert.equal(claudeOn.installedAgents?.includes('claude'), true)
+    assert.equal(claudeOn.installedAgents?.includes('codex') || false, false)
+    assert.equal(fs.readFileSync(codexToml, 'utf8').includes('mcp_servers.deliverables-radar'), false)
+    assert.ok(JSON.parse(fs.readFileSync(claudeJson, 'utf8')).mcpServers['deliverables-radar'])
+
+    const codexOn = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'codex', enable: true, homeDir: home })
+    assert.equal(codexOn.installedAgents?.includes('claude'), true)
+    assert.equal(codexOn.installedAgents?.includes('codex'), true)
+
+    const claudeOff = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'claude', enable: false, homeDir: home })
+    assert.equal(claudeOff.installedAgents?.includes('claude') || false, false)
+    assert.equal(claudeOff.installedAgents?.includes('codex'), true)
+    assert.equal(JSON.parse(fs.readFileSync(claudeJson, 'utf8')).mcpServers['deliverables-radar'], undefined)
+    assert.ok(fs.readFileSync(codexToml, 'utf8').includes('mcp_servers.deliverables-radar'))
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }

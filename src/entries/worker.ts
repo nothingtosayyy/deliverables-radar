@@ -12,6 +12,7 @@ import { getActiveSessionInfo, watchActiveSession } from '../core/orca-state.mjs
 import {
   getDeliverablesIndexDir,
   getIntegrationStatus,
+  setAgentIntegrationEnabled,
   setChatIntegrationEnabled
 } from '../core/hook-installer.mjs'
 import { OrcaIconThemeResolver } from '../core/icon-theme.mjs'
@@ -694,6 +695,51 @@ export default function activate(orca: OrcaWorkerApi): void {
     try {
       const integration = setChatIntegrationEnabled({
         pluginRoot: getPluginRoot(),
+        enable: Boolean(input.enable),
+        homeDir: os.homedir()
+      })
+      if (latestSnapshot) {
+        latestSnapshot = { ...latestSnapshot, integration, updatedAtMs: Date.now() }
+        orca.panels.post('deliverables.updated', latestSnapshot)
+      }
+      return { ok: true, integration }
+    } catch (err) {
+      return {
+        ok: false,
+        integration: getIntegrationStatus(os.homedir()),
+        error: err instanceof Error ? err.message : String(err)
+      }
+    }
+  })
+
+  const KNOWN_INTEGRATION_AGENTS = [
+    'antigravity',
+    'qoder',
+    'qoder-cn',
+    'claude',
+    'codex',
+    'gemini',
+    'qwen-code',
+    'codebuddy',
+    'kiro',
+    'cursor',
+    'copilot',
+    'opencode'
+  ]
+
+  orca.panels.handle('deliverables.toggleAgentIntegration', async (input) => {
+    const agentId = String(input?.agentId || '')
+    if (!KNOWN_INTEGRATION_AGENTS.includes(agentId)) {
+      return {
+        ok: false,
+        integration: getIntegrationStatus(os.homedir()),
+        error: `未知 Agent: ${agentId}`
+      }
+    }
+    try {
+      const integration = setAgentIntegrationEnabled({
+        pluginRoot: getPluginRoot(),
+        agentId,
         enable: Boolean(input.enable),
         homeDir: os.homedir()
       })

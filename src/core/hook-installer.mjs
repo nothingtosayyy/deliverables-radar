@@ -183,6 +183,10 @@ export function getIntegrationStatus(homeDir = os.homedir()) {
   if (agyHookInstalled || ruleInstalled) installedAgents.push('antigravity')
   if (qoderHookInstalled || qoderMcpInstalled) installedAgents.push('qoder')
   for (const id of extra.installedAgents) installedAgents.push(id)
+  const presentAgents = []
+  if (isAntigravityConfigPresent(homeDir)) presentAgents.push('antigravity')
+  if (isQoderConfigPresent(homeDir)) presentAgents.push('qoder')
+  for (const id of extra.presentAgents || []) presentAgents.push(id)
 
   return {
     hooksPath,
@@ -193,7 +197,8 @@ export function getIntegrationStatus(homeDir = os.homedir()) {
     qoderMcpPath,
     qoderHookInstalled,
     qoderMcpInstalled,
-    installedAgents
+    installedAgents,
+    presentAgents
   }
 }
 
@@ -320,6 +325,31 @@ export function setChatIntegrationEnabled(opts) {
     homeDir
   })
 
+  return getIntegrationStatus(homeDir)
+}
+
+/**
+ * Enable or disable the chat integration for a single agent.
+ * @param {{ pluginRoot: string, agentId: string, enable: boolean, homeDir?: string }} opts
+ */
+export function setAgentIntegrationEnabled(opts) {
+  const homeDir = opts.homeDir || os.homedir()
+  const agentId = String(opts.agentId || '')
+  if (agentId === 'antigravity') {
+    if (isAntigravityConfigPresent(homeDir)) updateAntigravityIntegration(opts, homeDir)
+  } else if (agentId === 'qoder') {
+    if (isQoderConfigPresent(homeDir)) {
+      updateQoderStopHook(homeDir, opts)
+      updateQoderMcpServer(homeDir, opts)
+    }
+  } else {
+    applyAdditionalAgentIntegrations({
+      pluginRoot: opts.pluginRoot,
+      enable: Boolean(opts.enable),
+      homeDir,
+      agentIds: [agentId]
+    })
+  }
   return getIntegrationStatus(homeDir)
 }
 

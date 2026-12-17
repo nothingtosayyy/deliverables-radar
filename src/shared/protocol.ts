@@ -18,6 +18,7 @@ export interface IntegrationStatus {
   qoderHookInstalled?: boolean
   qoderMcpInstalled?: boolean
   installedAgents?: string[]
+  presentAgents?: string[]
 }
 
 export interface PanelSettingsState {
@@ -67,6 +68,10 @@ declare module 'orca' {
     }
     'deliverables.toggleHook': {
       input: { enable: boolean }
+      output: { ok: boolean; integration: IntegrationStatus; error?: string }
+    }
+    'deliverables.toggleAgentIntegration': {
+      input: { agentId: string; enable: boolean }
       output: { ok: boolean; integration: IntegrationStatus; error?: string }
     }
     'deliverables.sessionSignature': {

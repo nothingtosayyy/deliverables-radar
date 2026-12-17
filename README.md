@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.23-2563eb?style=flat-square" alt="version 0.1.23" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.24-2563eb?style=flat-square" alt="version 0.1.24" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
-  <img src="https://img.shields.io/badge/tests-34%20passed-16a34a?style=flat-square" alt="tests 34 passed" />
+  <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" /></a>
 </p>
 
@@ -111,7 +111,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### 对话集成写入范围
 
-开启「对话末尾自动生成卡片」时，只会修改**本机已安装**（对应配置/工具目录已存在）的 Agent，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。
+在「设置」→「对话集成与语言」中可按 Agent 分别开启或关闭集成开关。启用某个 Agent 时，只会修改**本机已安装**（对应配置/工具目录已存在）的 Agent，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |

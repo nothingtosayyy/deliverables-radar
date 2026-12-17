@@ -34,9 +34,23 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.23'
+const PLUGIN_VERSION = '0.1.24'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
+const AGENT_INTEGRATIONS: Array<{ id: string; label: string }> = [
+  { id: 'antigravity', label: 'Antigravity' },
+  { id: 'qoder', label: 'Qoder CLI' },
+  { id: 'qoder-cn', label: 'Qoder CN' },
+  { id: 'claude', label: 'Claude Code' },
+  { id: 'codex', label: 'Codex' },
+  { id: 'gemini', label: 'Gemini CLI' },
+  { id: 'qwen-code', label: 'Qwen Code' },
+  { id: 'codebuddy', label: 'CodeBuddy' },
+  { id: 'kiro', label: 'Kiro' },
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'copilot', label: 'Copilot' },
+  { id: 'opencode', label: 'OpenCode' }
+]
 
 function makeIcon(paths: Array<{ tag: string; attrs: Record<string, string> }>) {
   return h(
@@ -191,6 +205,12 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: '对话末尾自动生成卡片',
     descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
+    descAgentIntegrations: '按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables；未检测到本机配置的 Agent 不可开启（完整路径见 README）。',
+    integrationEnabled: '已启用',
+    integrationDisabled: '未启用',
+    integrationAbsent: '未检测到本机配置',
+    integrationOn: (name: string) => `已开启 ${name} 集成`,
+    integrationOff: (name: string) => `已关闭 ${name} 集成`,
     hookOn: '已开启对话末尾自动生成卡片',
     hookOff: '已关闭对话末尾自动生成卡片',
     showGuideAgain: '重新显示首次使用提示',
@@ -278,6 +298,12 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: 'Auto-card at chat end',
     descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
+    descAgentIntegrations: 'Enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups; agents without local config cannot be enabled (full paths in README).',
+    integrationEnabled: 'Enabled',
+    integrationDisabled: 'Disabled',
+    integrationAbsent: 'Local config not detected',
+    integrationOn: (name: string) => `${name} integration enabled`,
+    integrationOff: (name: string) => `${name} integration disabled`,
     hookOn: 'Chat-end auto cards enabled',
     hookOff: 'Chat-end auto cards disabled',
     showGuideAgain: 'Show quick tip again',
@@ -1183,24 +1209,40 @@ function App() {
                   h(
                     VStack,
                     { gap: 3 },
-                    h(Switch, {
-                      label: t.lblChatHook,
-                      description: t.descChatHook,
-                      labelPosition: 'start',
-                      labelSpacing: 'spread',
-                      width: '100%',
-                      value: Boolean(snapshot?.integration?.hookInstalled),
-                      onChange: async (checked: boolean) => {
-                        const res = (await window.orca.plugin.request('deliverables.toggleHook', {
-                          enable: checked
-                        })) as { ok: boolean; error?: string }
-                        if (res.ok) {
-                          notify(checked ? t.hookOn : t.hookOff)
-                          await refresh()
-                        } else {
-                          notify(res.error || 'Failed', 'error')
+                    h(
+                      Text,
+                      { type: 'supporting', size: 'xsm', color: 'secondary' },
+                      t.descAgentIntegrations
+                    ),
+                    ...AGENT_INTEGRATIONS.map((agent) => {
+                      const present = (snapshot?.integration?.presentAgents || []).includes(agent.id)
+                      const enabled = (snapshot?.integration?.installedAgents || []).includes(agent.id)
+                      return h(Switch, {
+                        key: agent.id,
+                        label: agent.label,
+                        description: present
+                          ? enabled
+                            ? t.integrationEnabled
+                            : t.integrationDisabled
+                          : t.integrationAbsent,
+                        labelPosition: 'start',
+                        labelSpacing: 'spread',
+                        width: '100%',
+                        value: enabled,
+                        isDisabled: !present,
+                        onChange: async (checked: boolean) => {
+                          const res = (await window.orca.plugin.request(
+                            'deliverables.toggleAgentIntegration',
+                            { agentId: agent.id, enable: checked }
+                          )) as { ok: boolean; error?: string }
+                          if (res.ok) {
+                            notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
+                            await refresh()
+                          } else {
+                            notify(res.error || 'Failed', 'error')
+                          }
                         }
-                      }
+                      })
                     }),
                     h(Divider, {}),
                     h(Selector, {

@@ -3,6 +3,18 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const MCP_SERVER_KEY = 'deliverables-radar'
+export const ADDITIONAL_AGENT_IDS = [
+  'claude',
+  'codex',
+  'gemini',
+  'qwen-code',
+  'codebuddy',
+  'kiro',
+  'cursor',
+  'copilot',
+  'opencode',
+  'qoder-cn'
+]
 const RULE_START = '<!-- deliverables-radar:start -->'
 const RULE_END = '<!-- deliverables-radar:end -->'
 const RULE_TEXT = [
@@ -343,10 +355,12 @@ function additionalTargets(pluginRoot) {
   ]
 }
 
-export function applyAdditionalAgentIntegrations({ pluginRoot, enable, homeDir }) {
+export function applyAdditionalAgentIntegrations({ pluginRoot, enable, homeDir, agentIds }) {
   const home = homeDir || os.homedir()
+  const filter = Array.isArray(agentIds) ? new Set(agentIds) : null
   const targets = additionalTargets(pluginRoot)
   for (const target of targets) {
+    if (filter && !filter.has(target.id)) continue
     if (!target.present(home)) continue
     target.apply(home, Boolean(enable))
   }
@@ -356,14 +370,16 @@ export function getAdditionalAgentIntegrationStatus(pluginRoot, homeDir) {
   const home = homeDir || os.homedir()
   const targets = additionalTargets(pluginRoot)
   const installed = []
+  const presentAgents = []
   const details = {}
   for (const target of targets) {
     if (!target.present(home)) continue
+    presentAgents.push(target.id)
     const flags = target.statuses(home)
     const ok = flags.some(Boolean)
     details[target.id] = ok
     if (ok) installed.push(target.id)
   }
-  return { installedAgents: installed, agentDetails: details }
+  return { installedAgents: installed, agentDetails: details, presentAgents }
 }
 
