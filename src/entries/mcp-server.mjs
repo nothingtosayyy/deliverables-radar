@@ -10,7 +10,7 @@ import { getDeliverablesIndexDir } from '../core/hook-installer.mjs'
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.33'
+  version: '0.1.34'
 }
 
 const TOOLS = [

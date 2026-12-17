@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.33-2563eb?style=flat-square" alt="version 0.1.33" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.34-2563eb?style=flat-square" alt="version 0.1.34" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-39%20passed-16a34a?style=flat-square" alt="tests 39 passed" />
@@ -48,7 +48,7 @@ Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧�
 | **实验性支持（Beta）** | Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok | 右侧栏交付物归集 + 回复末尾卡片（Orca Chat 模式） |
 | **实验性支持（Beta）** | ZCode、Prime Agent | 右侧栏交付物归集与轮次解析（Orca 终端模式） |
 
-> 说明：在「设置 → Agent 支持」中，**只展示当前环境中已在 Orca 安装并启用的工具**（未安装项不显示，也不会写入任何本地配置目录）。每个 Agent 由唯一总开关控制全部功能，关闭后该工具会话窗口内的右侧栏同步停用，并清理插件写入的配置项。
+> 说明：在「设置 → Agent 支持」中，常规支持与实验性支持列表均清晰可见；每个 Agent 由唯一总开关控制全部功能，关闭后该工具会话窗口内的右侧栏同步停用，并清理插件写入的配置项。只有当前环境中已在 Orca 安装并启用的工具才会开放开关，未安装项仅只读展示状态，不会写入任何本地配置目录。
 
 ## 工作原理
 
@@ -106,7 +106,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### Agent 总开关与本地配置写入范围
 
-在「设置」→「Agent 支持」中，**只列出当前 Orca 环境中已安装并启用（与 `orca agent installed` 对齐）且本机配置目录存在的工具**；未安装或被 Orca 禁用的工具不展示开关，也不会创建任何配置目录。每个 Agent 由唯一总开关控制其全部子功能：开启时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份；关闭开关即停止采集该工具并移除插件专属键及变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
+在「设置」→「Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 12 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
