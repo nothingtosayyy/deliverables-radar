@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.26",
+  "version": "0.1.27",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {

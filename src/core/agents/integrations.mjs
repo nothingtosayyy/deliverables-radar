@@ -190,6 +190,39 @@ function existsAny(home, rels) {
   return rels.some((rel) => fs.existsSync(path.join(home, rel)))
 }
 
+const QODER_CN_BIN_NAMES =
+  process.platform === 'win32'
+    ? new Set(['qoderclicn', 'qoderclicn.exe', 'qoderclicn.cmd', 'qoderclicn.bat'])
+    : new Set(['qoderclicn'])
+
+function dirHasQoderCnCli(dir, recurse = false) {
+  let entries
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return false
+  }
+  for (const entry of entries) {
+    if (entry.isFile() && QODER_CN_BIN_NAMES.has(entry.name.toLowerCase())) return true
+    if (recurse && entry.isDirectory() && dirHasQoderCnCli(path.join(dir, entry.name), false)) return true
+  }
+  return false
+}
+
+export function isQoderCnCliPresent(home = os.homedir()) {
+  const configDir = process.env.QODERCN_CONFIG_DIR?.trim() || path.join(home, '.qoder-cn')
+  // Mirrors Orca's qoder-cn agent installDirectories: data dir alone is not enough.
+  const installDirs =
+    process.platform === 'win32'
+      ? [path.join(configDir, 'bin'), path.join(configDir, 'entry')]
+      : [path.join(home, '.local', 'bin'), path.join(configDir, 'bin'), path.join(configDir, 'entry')]
+  if (installDirs.some((dir) => dirHasQoderCnCli(dir, true))) return true
+  const pathDirs = String(process.env.PATH || '')
+    .split(path.delimiter)
+    .filter(Boolean)
+  return pathDirs.some((dir) => dirHasQoderCnCli(dir))
+}
+
 /**
  * Agent integrations beyond Antigravity/Qoder (which keep their dedicated installers).
  * Each entry is only touched when that agent is present on the machine.
@@ -334,7 +367,7 @@ function additionalTargets(pluginRoot) {
     },
     {
       id: 'qoder-cn',
-      present: (home) => existsAny(home, ['.qoder-cn']),
+      present: (home) => isQoderCnCliPresent(home),
       statuses: (home) => [
         hasOurStopHook(path.join(home, '.qoder-cn', 'settings.json')),
         hasMcpJsonProperty(path.join(home, '.qoder-cn', 'settings.json'), 'mcpServers'),
@@ -361,7 +394,12 @@ export function applyAdditionalAgentIntegrations({ pluginRoot, enable, homeDir, 
   const targets = additionalTargets(pluginRoot)
   for (const target of targets) {
     if (filter && !filter.has(target.id)) continue
-    if (!target.present(home)) continue
+    if (enable) {
+      if (!target.present(home)) continue
+    } else if (!target.present(home) && !target.statuses(home).some(Boolean)) {
+      // Allow cleanup of this plugin's own stale keys even after the CLI was removed.
+      continue
+    }
     target.apply(home, Boolean(enable))
   }
 }

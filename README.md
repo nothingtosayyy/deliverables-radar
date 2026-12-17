@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.26-2563eb?style=flat-square" alt="version 0.1.26" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.27-2563eb?style=flat-square" alt="version 0.1.27" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
@@ -82,7 +82,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 首次使用后，在 Orca 右侧栏打开「交付物」面板（或点击状态栏「交付物」/ 命令「打开交付物面板」）：
 
-- 在「设置」→「对话集成与语言」开启「对话末尾自动生成卡片」，插件会为本机已安装的 agent 安全写入 hook / MCP / 规则配置，并在修改前保留 `*.bak-deliverables` 备份。
+- 在「设置」→「对话集成」开启「对话末尾自动生成卡片」，插件会为本机已安装的 agent 安全写入 hook / MCP / 规则配置，并在修改前保留 `*.bak-deliverables` 备份。
 - 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
 - 默认开启「过滤过程交付物」；关闭后可查看代码模块、辅助图片与过程脚本。
 - 面板底部「关于」可查看作者、版本与支持范围。
@@ -111,13 +111,13 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### 对话集成写入范围
 
-在「设置」→「对话集成与语言」中可按 Agent 分别开启或关闭集成开关。启用某个 Agent 时，只会修改**本机已安装**（对应配置/工具目录已存在）的 Agent，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。
+在「设置」→「对话集成」中可按 Agent 分别开启或关闭集成开关。启用某个 Agent 时，只会修改**本机已安装**（对应配置/工具目录已存在；Qoder CN 还需存在 Orca 调用的 `qoderclicn` CLI）的 Agent，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
 | Antigravity（需已存在 `~/.gemini/config`、`~/.gemini/antigravity` 或 `~/.gemini/antigravity-cli`） | `~/.gemini/config/hooks.json`（PreInvocation/PostInvocation）、`~/.gemini/config/rules/deliverables-radar.md` |
 | Qoder CLI（需已存在 `~/.qoder`） | `~/.qoder/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder/mcp.json` |
-| Qoder CN（需已存在 `~/.qoder-cn`） | `~/.qoder-cn/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder-cn/mcp.json` |
+| Qoder CN（需已安装 `qoderclicn` CLI，位于 `~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH；仅存在 `~/.qoder-cn` 数据目录不算可用） | `~/.qoder-cn/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder-cn/mcp.json` |
 | Claude Code（需已存在 `~/.claude` 或 `~/.claude.json`） | `~/.claude/settings.json`（`hooks.Stop`）、`~/.claude.json`（`mcpServers`）、`~/.claude/CLAUDE.md`（标记块） |
 | Codex（需已存在 `~/.codex`） | `~/.codex/config.toml`（`[mcp_servers.deliverables-radar]`）、`~/.codex/AGENTS.md`（标记块） |
 | Gemini CLI（需已存在 `~/.gemini/settings.json` 或 `~/.gemini/tmp`） | `~/.gemini/settings.json`（`mcpServers`）、`~/.gemini/GEMINI.md`（标记块） |

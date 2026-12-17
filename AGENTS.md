@@ -7,6 +7,7 @@
    - 当前明确的只读 Orca 数据库访问：`profile-state.db`（`workspaceSession` 状态分片）与 `agent-session-domain.db`（`agent_session_records`），仅通过 `node:sqlite` 的 `{ readOnly: true }` 读取，用于将顶栏活动标签映射到 provider 会话；禁止写入或上传。
 2. **对话集成开关的真实作用域**
    - 设置页开关说明与 `README.md` 必须准确列出开启后会被修改的所有 Agent 及配置文件路径；新增 Agent 集成时必须同步更新两处。
+   - Qoder CN 的可用性必须与 Orca 对齐：要求存在可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH），禁止仅凭 `~/.qoder-cn` 数据目录判定为已安装。
    - 只允许写入本机实际存在的 Agent/工具目录：禁止为未安装的 Antigravity（`~/.gemini/config` 等）或 Qoder（`~/.qoder`）等工具创建配置目录。
    - 所有写入必须只操作插件自己的键、写前备份 `*.bak-deliverables`，关闭开关时移除自己的键，并删除插件创建后变空的规则文件（例如 `~/.cursor/rules/deliverables-radar.mdc`）。
 3. **文件操作边界**

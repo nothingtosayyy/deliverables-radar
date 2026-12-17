@@ -27,6 +27,7 @@ test('additional agent config writers merge and remove safely', () => {
     const copilotMcp = write('.copilot/mcp-config.json', JSON.stringify({ mcpServers: { cp: {} } }, null, 2))
     const opencodeJson = write('.config/opencode/opencode.json', JSON.stringify({ mcp: { old: { type: 'local' } } }, null, 2))
     const qoderCnSettings = write('.qoder-cn/settings.json', JSON.stringify({ model: { name: 'auto' } }, null, 2))
+    write('.qoder-cn/bin/qoderclicn', 'cli')
     const qwenSettings = write('.qwen/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
     const codebuddySettings = write('.codebuddy/settings.json', JSON.stringify({ mcpServers: {} }, null, 2))
 
@@ -155,6 +156,45 @@ test('per-agent integration toggles only affect the selected agent', () => {
     assert.equal(JSON.parse(fs.readFileSync(claudeJson, 'utf8')).mcpServers['deliverables-radar'], undefined)
     assert.ok(fs.readFileSync(codexToml, 'utf8').includes('mcp_servers.deliverables-radar'))
   } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('qoder-cn requires the qoderclicn CLI rather than only ~/.qoder-cn data', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-qoder-cn-'))
+  const prevPath = process.env.PATH
+  process.env.PATH = ''
+  try {
+    const settings = path.join(home, '.qoder-cn', 'settings.json')
+    fs.mkdirSync(path.dirname(settings), { recursive: true })
+    fs.writeFileSync(settings, JSON.stringify({ model: { name: 'auto' } }, null, 2), 'utf8')
+
+    const withoutCli = getIntegrationStatus(home)
+    assert.equal(withoutCli.presentAgents?.includes('qoder-cn') || false, false)
+    setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'qoder-cn', enable: true, homeDir: home })
+    const untouched = JSON.parse(fs.readFileSync(settings, 'utf8'))
+    assert.equal(untouched.hooks, undefined)
+    assert.equal(untouched.mcpServers, undefined)
+
+    const bin = path.join(home, '.qoder-cn', 'bin', 'qoderclicn')
+    fs.mkdirSync(path.dirname(bin), { recursive: true })
+    fs.writeFileSync(bin, 'cli', 'utf8')
+    const withCli = getIntegrationStatus(home)
+    assert.equal(withCli.presentAgents?.includes('qoder-cn'), true)
+    const enabled = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'qoder-cn', enable: true, homeDir: home })
+    assert.equal(enabled.installedAgents?.includes('qoder-cn'), true)
+    assert.ok(JSON.parse(fs.readFileSync(settings, 'utf8')).mcpServers['deliverables-radar'])
+
+    fs.rmSync(bin, { force: true })
+    const stale = getIntegrationStatus(home)
+    assert.equal(stale.installedAgents?.includes('qoder-cn') || false, false)
+    setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'qoder-cn', enable: false, homeDir: home })
+    const cleaned = JSON.parse(fs.readFileSync(settings, 'utf8'))
+    assert.equal(cleaned.model.name, 'auto')
+    assert.equal(cleaned.hooks?.Stop?.length || 0, 0)
+    assert.equal(cleaned.mcpServers?.['deliverables-radar'], undefined)
+  } finally {
+    process.env.PATH = prevPath
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
