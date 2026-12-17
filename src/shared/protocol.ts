@@ -19,6 +19,12 @@ export interface IntegrationStatus {
   qoderMcpInstalled?: boolean
   installedAgents?: string[]
   presentAgents?: string[]
+  enabledAgents?: string[]
+}
+
+export interface DisabledAgentInfo {
+  id: string
+  label: string
 }
 
 export interface PanelSettingsState {
@@ -32,9 +38,10 @@ export interface DeliverablesSnapshot {
   workspaceName: string
   workspacePath: string | null
   intent: IntentKind
-  turnScope: 'current' | 'recent_session' | 'workspace_recent' | 'empty'
+  turnScope: 'current' | 'recent_session' | 'workspace_recent' | 'empty' | 'disabled'
   userPrompt: string
   conversationId: string | null
+  disabledAgent?: DisabledAgentInfo | null
   deliverables: DeliverableViewItem[]
   historyDeliverables: DeliverableViewItem[]
   others: DeliverableViewItem[]

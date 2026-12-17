@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.31-2563eb?style=flat-square" alt="version 0.1.29" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.32-2563eb?style=flat-square" alt="version 0.1.32" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
-  <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
+  <img src="https://img.shields.io/badge/tests-39%20passed-16a34a?style=flat-square" alt="tests 39 passed" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" /></a>
 </p>
 
@@ -39,22 +39,16 @@
 
 ## 支持的 Agent
 
-当前 Agent 支持状态（共 28 个 Orca Agent；状态按当前开发机实测，换机后以本机 Orca 检测为准）：
+Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧栏归集 + 回复末尾 `::orca-visual` 卡片）与**终端模式**（支持右侧栏归集与轮次解析，终端界面本身不渲染内联卡片）：
 
-| 状态 | Agent |
-| --- | --- |
-| **本机实际可用且已适配** | Antigravity、Qoder CLI |
-| **代码已适配，但本机没装 CLI / 被 Orca 禁用，未实机验证** | Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、ZCode、Pi、OMP、Prime Agent、Copilot |
-| **部分适配（仅保留 Grok）** | Grok |
-| **未完成适配（不再关注）** | DSH、Devin、Kimi、MiMo Code、Muse、JCode、Hermes、Command Code、Qwen Code、Cursor、Kiro、Droid、Amp |
+| 支持级别 | Agent | 能力范围 |
+| --- | --- | --- |
+| **完整支持** | Antigravity | Orca Chat 模式 + 右侧栏交付物归集 + 回复末尾卡片 |
+| **完整支持** | Qoder CLI | Orca 终端模式 + 右侧栏交付物归集与轮次解析 |
+| **实验性支持（Beta）** | Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok | 右侧栏交付物归集 + 回复末尾卡片（Orca Chat 模式） |
+| **实验性支持（Beta）** | ZCode、Prime Agent | 右侧栏交付物归集与轮次解析（Orca 终端模式） |
 
-**对话尾卡片集成**（设置页默认仅显示 Antigravity、Qoder CLI；其余已实现但未实机验证的集成都折叠进「实验性 Agent 集成」）：
-
-- 常规集成：Antigravity、Qoder CLI
-- 实验性集成：Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode / OpenCode 2、Pi / OMP / Prime Agent、Copilot、Grok（Grok 仅部分适配）
-- 其余不再提供自动集成入口：DSH、Devin、Kimi、MiMo Code、Muse、JCode、Hermes、Command Code、Qwen Code、Cursor、Kiro、Droid、Amp
-
-> 说明：只有 Orca 当前可用（`orca agent installed`）且插件已适配的 Agent 才会出现在设置页；会话轮次解析仍按目录登记覆盖 28 个 Agent，但通用解析不代表全部验证完成。
+> 说明：在「设置 → Agent 支持」中，每个 Agent 均由**唯一总开关**控制其全部功能；关闭后，该 Agent 会话窗口内的右侧栏将同步停用，并清理插件写入的配置项。只有当前环境中已在 Orca 安装并启用的工具才会开放开关，未安装项仅只读展示状态，不会写入任何本地配置目录。
 
 ## 工作原理
 
@@ -83,7 +77,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 首次使用后，在 Orca 右侧栏打开「交付物」面板（或点击状态栏「交付物」/ 命令「打开交付物面板」）：
 
-- 在「设置」→「对话集成」开启「对话末尾自动生成卡片」，插件会为本机已安装的 agent 安全写入 hook / MCP / 规则配置，并在修改前保留 `*.bak-deliverables` 备份。
+- 在「设置」→「Agent 支持」中通过每个 Agent 的唯一总开关启用对应工具，开启后提供右侧栏交付物归集，并为支持 Orca Chat 模式的工具安全写入 hook / MCP / 规则配置（写前保留 `*.bak-deliverables` 备份）。
 - 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
 - 默认开启「过滤过程交付物」；关闭后可查看代码模块、辅助图片与过程脚本。
 - 面板底部「关于」可查看作者、版本与支持范围。
@@ -101,7 +95,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 ### 本地数据访问与隐私声明
 
 - **只读访问 Orca 私有 SQLite 数据库**（用于识别当前激活的顶栏会话）：
-  - `profile-state.db`（位于 Orca 配置目录，如 Windows `%APPDATA%\orca\profiles\<profile>\profile-state.db`）：仅只读查询 `profile_state_documents` / `profile_state_document_parts` 中的 `workspaceSession` 状态（`activeTabIdByWorktree`、`activeGroupIdByWorktree`、`tabGroups`），用于判断当前工作区激活的顶栏标签。
+  - `profile-state.db`（位于 Orca 配置目录，如 Windows `%APPDATA%\orca\profiles\<profile>\profile-state.db`）：仅只读查询 `profile_state_documents` / `profile_state_document_parts` 中的 `workspaceSession` 状态（`activeTabIdByWorktree`、`activeGroupIdByWorktree`、`tabGroups`、`tabsByWorktree`、`terminalLayoutsByTabId`），用于判断当前工作区激活的顶栏标签及其所属 Agent。
   - `agent-session-domain.db`（位于 Orca 配置目录，如 Windows `%APPDATA%\orca\agent-session-domain.db`）：仅只读查询 `agent_session_records` 的 `record_json`，将活动聊天标签（`orcaSessionId`）映射到原生 provider 会话 ID。
   - 访问方式全部通过 Node.js 内置 `node:sqlite` 的 `{ readOnly: true }`：**严格只读、仅本机、不写入不修改、不上传任何数据**。文件监听 `watchActiveSession` 也只观察这些数据库/WAL 文件的变化，不写入。
   - 以上读取是因为 Orca 目前没有公开 Host API 暴露“当前激活标签/会话”；一旦 Orca 提供公开 Host API，将迁移到该 API 并移除直接数据库读取。
@@ -110,9 +104,9 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 - 本地索引与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。
 - 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `system` / `reveal` 模式同样执行该限制）。
 
-### 对话集成写入范围
+### Agent 总开关与本地配置写入范围
 
-在「设置」→「对话集成」中只列出 Orca 当前检测为可用且插件已适配的 Agent（以 `orca agent installed` 为准；未安装 CLI 或在 Orca 设置中被禁用的 Agent 不显示）；常规配置项仅 Antigravity、Qoder CLI，其余已实现集成折叠在「实验性 Agent 集成」中，可按 Agent 分别开启或关闭。启用某个 Agent 时，还会要求对应本机配置/工具目录已存在，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。Qoder CN 仅在安装了 Orca 调用的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）时才会出现，仅存在 `~/.qoder-cn` 数据目录不算可用。
+在「设置」→「Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 13 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |

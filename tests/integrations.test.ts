@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
+import { AGENT_CATALOG } from '../src/core/agents/catalog.mjs'
+import { ADDITIONAL_AGENT_IDS, CORE_INTEGRATION_IDS, KNOWN_INTEGRATION_AGENTS } from '../src/core/agents/integrations.mjs'
 import { getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
 
 test('additional agent config writers merge and remove safely', () => {
@@ -229,5 +231,19 @@ test('filters integration status to agents available in Orca', () => {
     assert.equal(filtered.hookInstalled, false)
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('integration catalog, panel UI, and Orca 28-agent lists stay aligned', () => {
+  assert.equal(AGENT_CATALOG.length, 28)
+  assert.deepEqual(CORE_INTEGRATION_IDS, ['antigravity', 'qoder'])
+  assert.equal(ADDITIONAL_AGENT_IDS.length, 13)
+  assert.deepEqual(KNOWN_INTEGRATION_AGENTS, [...CORE_INTEGRATION_IDS, ...ADDITIONAL_AGENT_IDS])
+  assert.equal(KNOWN_INTEGRATION_AGENTS.includes('amp'), false)
+
+  const panelPath = path.resolve(process.cwd(), 'src', 'panel', 'panel-ui.ts')
+  const panelSource = fs.readFileSync(panelPath, 'utf8')
+  for (const id of KNOWN_INTEGRATION_AGENTS) {
+    assert.equal(panelSource.includes(`id: '${id}'`), true, `panel-ui.ts missing integration ${id}`)
   }
 })

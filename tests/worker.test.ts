@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from '../src/entries/worker'
 
@@ -123,5 +124,110 @@ test('separates current session vs history deliverables, freezes during working,
     await worker.deactivate()
   } finally {
     fs.rmSync(wsDir, { recursive: true, force: true })
+  }
+})
+
+test('per-agent master switch disables right sidebar for that agent and re-enabling restores it', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-master-switch-'))
+  const wsDir = path.join(tmpRoot, 'ws')
+  const fakeHome = path.join(tmpRoot, 'home')
+  const orcaData = path.join(tmpRoot, 'orca-data')
+  const profileDir = path.join(orcaData, 'profiles', 'local-default')
+  const prevOrcaData = process.env.ORCA_USER_DATA_PATH
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  try {
+    fs.mkdirSync(wsDir, { recursive: true })
+    fs.mkdirSync(path.join(fakeHome, '.gemini', 'config'), { recursive: true })
+    fs.mkdirSync(profileDir, { recursive: true })
+    fs.writeFileSync(path.join(wsDir, '最终报告.docx'), 'docx-bytes')
+
+    const require = createRequire(import.meta.url)
+    const { DatabaseSync } = require('node:sqlite')
+    const ps = new DatabaseSync(path.join(profileDir, 'profile-state.db'))
+    ps.exec('CREATE TABLE profile_state_documents (domain TEXT PRIMARY KEY, payload TEXT); CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT);')
+    ps.prepare('INSERT INTO profile_state_documents VALUES (?, ?)').run(
+      'workspaceSession',
+      JSON.stringify({
+        activeTabIdByWorktree: { 'ws-agy': 'structured-agent-session-sess-1' }
+      })
+    )
+    ps.close()
+
+    const ad = new DatabaseSync(path.join(orcaData, 'agent-session-domain.db'))
+    ad.exec('CREATE TABLE agent_session_records (session_id TEXT PRIMARY KEY, record_json TEXT);')
+    ad.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run(
+      'sess-1',
+      JSON.stringify({
+        provider: 'antigravity',
+        providerConversationTitle: { providerSessionId: 'agy-conv-1' }
+      })
+    )
+    ad.close()
+
+    process.env.ORCA_USER_DATA_PATH = orcaData
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+
+    const host = mockHost({
+      settings: {
+        scanAgySessions: false,
+        agentEnabled: { antigravity: true }
+      },
+      results: {
+        'workspace.readContext': {
+          workspaceId: 'ws-agy',
+          branch: 'main',
+          displayName: 'AgyRepo',
+          terminals: []
+        },
+        'workspace.list': {
+          workspaces: [
+            { id: 'ws-agy', kind: 'folder', name: 'AgyRepo', path: wsDir, branch: 'main', hostId: 'local' }
+          ],
+          truncated: false
+        }
+      }
+    })
+
+    const worker = await mountWorker(main, { host })
+    const enabledSnap = await worker.request('deliverables.scan', { theme: 'dark' })
+    assert.equal(enabledSnap.disabledAgent ?? null, null)
+    assert.equal(enabledSnap.historyDeliverables.some((d) => d.name === '最终报告.docx'), true)
+
+    const offRes = await worker.request('deliverables.toggleAgentIntegration', {
+      agentId: 'antigravity',
+      enable: false
+    })
+    assert.equal(offRes.ok, true)
+    assert.equal(offRes.integration.enabledAgents?.includes('antigravity') || false, false)
+
+    const disabledSnap = await worker.request('deliverables.scan', { theme: 'dark' })
+    assert.equal(disabledSnap.turnScope, 'disabled')
+    assert.deepEqual(disabledSnap.disabledAgent, { id: 'antigravity', label: 'Antigravity' })
+    assert.equal(disabledSnap.deliverables.length, 0)
+    assert.equal(disabledSnap.historyDeliverables.length, 0)
+
+    const onRes = await worker.request('deliverables.toggleAgentIntegration', {
+      agentId: 'antigravity',
+      enable: true
+    })
+    assert.equal(onRes.ok, true)
+    assert.equal(onRes.integration.enabledAgents?.includes('antigravity'), true)
+    assert.equal(fs.existsSync(path.join(fakeHome, '.gemini', 'config', 'hooks.json')), true)
+
+    const restoredSnap = await worker.request('deliverables.scan', { theme: 'dark' })
+    assert.equal(restoredSnap.disabledAgent ?? null, null)
+    assert.equal(restoredSnap.historyDeliverables.some((d) => d.name === '最终报告.docx'), true)
+
+    await worker.deactivate()
+  } finally {
+    if (prevOrcaData === undefined) delete process.env.ORCA_USER_DATA_PATH
+    else process.env.ORCA_USER_DATA_PATH = prevOrcaData
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })

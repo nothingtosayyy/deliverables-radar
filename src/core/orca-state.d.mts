@@ -7,4 +7,6 @@ export function getActiveSessionInfo(
   key: string
   provider: string | null
   providerSessionId: string | null
+  launchAgent?: string | null
+  ptyId?: string | null
 } | null

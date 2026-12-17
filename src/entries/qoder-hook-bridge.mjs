@@ -5,7 +5,7 @@ import path from 'node:path'
 import { classifyAndRankDeliverables } from '../core/classifier.mjs'
 import { collectCandidateFiles } from '../core/collector.mjs'
 import { emitChatVisualCard } from '../core/card-html.mjs'
-import { getDeliverablesIndexDir } from '../core/hook-installer.mjs'
+import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer.mjs'
 
 function readStdin() {
   return new Promise((resolve) => {
@@ -82,11 +82,31 @@ function statePathFor(sessionId, workspacePath) {
 }
 
 async function main() {
+  if (!process.env.ORCA_CHAT_SCRATCH_DIR) {
+    process.stdout.write('{}')
+    return
+  }
+
   const raw = await readStdin()
   let input = {}
   try {
     input = raw.trim() ? JSON.parse(raw) : {}
   } catch {
+    process.stdout.write('{}')
+    return
+  }
+
+  const transcriptHint = String(input.transcript_path || input.transcriptPath || '').toLowerCase()
+  const prefs = readGlobalPrefs(os.homedir())
+  const disabled = new Set(prefs.disabledAgents || [])
+  const inferredAgent = transcriptHint.includes('.qoder-cn')
+    ? 'qoder-cn'
+    : transcriptHint.includes('.qoder')
+      ? 'qoder'
+      : transcriptHint.includes('.claude')
+        ? 'claude'
+        : ''
+  if (inferredAgent && disabled.has(inferredAgent)) {
     process.stdout.write('{}')
     return
   }

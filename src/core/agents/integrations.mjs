@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const MCP_SERVER_KEY = 'deliverables-radar'
+export const CORE_INTEGRATION_IDS = ['antigravity', 'qoder']
 export const ADDITIONAL_AGENT_IDS = [
   'claude',
   'codex',
@@ -18,6 +19,7 @@ export const ADDITIONAL_AGENT_IDS = [
   'grok',
   'qoder-cn'
 ]
+export const KNOWN_INTEGRATION_AGENTS = [...CORE_INTEGRATION_IDS, ...ADDITIONAL_AGENT_IDS]
 const RULE_START = '<!-- deliverables-radar:start -->'
 const RULE_END = '<!-- deliverables-radar:end -->'
 const RULE_TEXT = [

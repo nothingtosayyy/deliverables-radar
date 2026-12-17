@@ -6,14 +6,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { AGENT_CATALOG } from '../core/agents/catalog.mjs'
 import { classifyAndRankDeliverables, type ClassifiedDeliverable } from '../core/classifier.mjs'
 import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from '../core/collector.mjs'
 import { getActiveSessionInfo, watchActiveSession } from '../core/orca-state.mjs'
 import {
+  KNOWN_INTEGRATION_AGENTS,
   getDeliverablesIndexDir,
   getIntegrationStatus,
+  readGlobalPrefs,
   setAgentIntegrationEnabled,
-  setChatIntegrationEnabled
+  setChatIntegrationEnabled,
+  writeGlobalPrefs
 } from '../core/hook-installer.mjs'
 import { OrcaIconThemeResolver } from '../core/icon-theme.mjs'
 import type {
@@ -31,30 +35,13 @@ const PANEL_ID = 'deliverables-radar'
 const STATUS_ITEM_ID = 'deliverables-count'
 const BUSY_AGENT_STATES = new Set(['running', 'busy', 'working', 'thinking', 'streaming', 'tool_calling'])
 const COMPLETED_AGENT_STATES = new Set(['done', 'waiting', 'idle', 'completed'])
-const KNOWN_INTEGRATION_AGENTS = [
-  'antigravity',
-  'qoder',
-  'qoder-cn',
-  'claude',
-  'codex',
-  'gemini',
-  'codebuddy',
-  'copilot',
-  'opencode',
-  'opencode2',
-  'pi',
-  'omp',
-  'prime-agent',
-  'zcode',
-  'grok',
-  'amp'
-]
 
 interface WorkerSettings extends PanelSettingsState {
   includeArchivedVersions: boolean
   maxCards: number
   extraExcludedGlobs: string[]
   scanAgySessions: boolean
+  agentEnabled: Record<string, boolean>
 }
 
 function getPluginRoot(): string {
@@ -100,10 +87,44 @@ async function getOrcaInstalledAgentIds(): Promise<string[] | null> {
   return ids
 }
 
-async function getHostIntegrationStatus(): Promise<DeliverablesSnapshot['integration']> {
+function isAgentFeatureEnabled(
+  agentId: string,
+  agentEnabled: Record<string, boolean>,
+  installedAgents: string[] = []
+): boolean {
+  if (typeof agentEnabled[agentId] === 'boolean') {
+    return agentEnabled[agentId]
+  }
+  return installedAgents.includes(agentId)
+}
+
+function getAgentDisplayLabel(agentId: string): string {
+  const entry = AGENT_CATALOG.find((a) => a.id === agentId)
+  return entry?.label || agentId
+}
+
+async function getHostIntegrationStatus(
+  agentEnabled: Record<string, boolean> = {}
+): Promise<DeliverablesSnapshot['integration']> {
   const home = os.homedir()
   const available = await getOrcaInstalledAgentIds()
-  return getIntegrationStatus(home, available)
+  const status = getIntegrationStatus(home, available)
+  const installed = status.installedAgents || []
+  const enabledAgents = KNOWN_INTEGRATION_AGENTS.filter((id) =>
+    isAgentFeatureEnabled(id, agentEnabled, installed)
+  )
+  return { ...status, enabledAgents }
+}
+
+function normalizeAgentEnabledMap(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, boolean> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'boolean' && KNOWN_INTEGRATION_AGENTS.includes(k)) {
+      out[k] = v
+    }
+  }
+  return out
 }
 
 function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
@@ -126,8 +147,28 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
     includeArchivedVersions: raw.includeArchivedVersions === true,
     maxCards: Number.isFinite(maxCards) && maxCards > 0 ? Math.min(maxCards, 50) : 16,
     extraExcludedGlobs: extraRaw.split(',').map((s) => s.trim()).filter(Boolean),
-    scanAgySessions: raw.scanAgySessions !== false
+    scanAgySessions: raw.scanAgySessions !== false,
+    agentEnabled: normalizeAgentEnabledMap(raw.agentEnabled)
   }
+}
+
+async function resolveActiveAgentId(
+  orca: OrcaWorkerApi,
+  workspaceId: string | null,
+  activeSession: ReturnType<typeof getActiveSessionInfo>
+): Promise<string | null> {
+  if (activeSession?.provider) return String(activeSession.provider).toLowerCase()
+  if (activeSession?.ptyId && workspaceId && orca.host.has('agents.list')) {
+    try {
+      const res = await orca.host.call('agents.list', { workspaceId })
+      const match = (res?.agents || []).find((a) => a.terminalId && a.terminalId === activeSession.ptyId)
+      if (match?.agent) return String(match.agent).toLowerCase()
+    } catch {
+      // ignore
+    }
+  }
+  if (activeSession?.launchAgent) return String(activeSession.launchAgent).toLowerCase()
+  return null
 }
 
 function computeDeliverablesSignature(current: DeliverableViewItem[], history: DeliverableViewItem[]): string {
@@ -421,7 +462,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       filenameClickMode: settings.filenameClickMode
     }
     const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)
-    const integration = await getHostIntegrationStatus()
+    const integration = await getHostIntegrationStatus(settings.agentEnabled)
 
     if (!target.workspacePath || !fs.existsSync(target.workspacePath)) {
       const empty: DeliverablesSnapshot = {
@@ -452,6 +493,35 @@ export default function activate(orca: OrcaWorkerApi): void {
     const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir(), bypassCache: true })
     ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
     const sessionSignature = activeSession?.key || ''
+    const activeAgentId = await resolveActiveAgentId(orca, target.workspaceId, activeSession)
+    if (
+      activeAgentId &&
+      KNOWN_INTEGRATION_AGENTS.includes(activeAgentId) &&
+      !isAgentFeatureEnabled(activeAgentId, settings.agentEnabled, integration.installedAgents || [])
+    ) {
+      const disabledSnap: DeliverablesSnapshot = {
+        workspaceId: target.workspaceId,
+        workspaceName: target.workspaceName,
+        workspacePath: target.workspacePath,
+        intent: 'general',
+        turnScope: 'disabled',
+        userPrompt: '',
+        conversationId: null,
+        disabledAgent: { id: activeAgentId, label: getAgentDisplayLabel(activeAgentId) },
+        deliverables: [],
+        historyDeliverables: [],
+        others: [],
+        otherCount: 0,
+        icons: {},
+        settings: panelSettings,
+        integration,
+        updatedAtMs: Date.now(),
+        sessionSignature
+      }
+      latestSnapshot = disabledSnap
+      await updateStatusBar(disabledSnap)
+      return disabledSnap
+    }
     const cachedConfirmed = confirmedByWorkspace.get(wsKey)
     const hostWorking = await isWorkspaceAgentWorking(orca, target.workspaceId)
 
@@ -625,6 +695,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     const totalCount = curCount + snapshot.historyDeliverables.length
     const isEn = snapshot.settings.language === 'en'
     try {
+      if (snapshot.disabledAgent) {
+        await orca.host.call('statusBar.update', {
+          id: STATUS_ITEM_ID,
+          text: isEn ? 'Deliverables (Off)' : '交付物 (已关闭)',
+          tone: 'neutral',
+          tooltip: isEn
+            ? `Deliverables Radar is turned off for ${snapshot.disabledAgent.label}`
+            : `已为 ${snapshot.disabledAgent.label} 关闭交付物雷达`
+        })
+        return
+      }
       await orca.host.call('statusBar.update', {
         id: STATUS_ITEM_ID,
         text: totalCount > 0 ? (isEn ? `Deliverables ${totalCount}` : `交付物 ${totalCount}`) : isEn ? 'Deliverables' : '交付物',
@@ -756,22 +837,26 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('deliverables.toggleHook', async (input) => {
+    const rawSettings = await orca.settings.get().catch(() => ({}))
+    const settings = normalizeSettings(rawSettings as Record<string, unknown>)
     try {
+      const enable = Boolean(input.enable)
       setChatIntegrationEnabled({
         pluginRoot: getPluginRoot(),
-        enable: Boolean(input.enable),
+        enable,
         homeDir: os.homedir()
       })
-      const integration = await getHostIntegrationStatus()
-      if (latestSnapshot) {
-        latestSnapshot = { ...latestSnapshot, integration, updatedAtMs: Date.now() }
-        orca.panels.post('deliverables.updated', latestSnapshot)
-      }
-      return { ok: true, integration }
+      const nextMap: Record<string, boolean> = { ...settings.agentEnabled }
+      for (const id of KNOWN_INTEGRATION_AGENTS) nextMap[id] = enable
+      await orca.settings.set('agentEnabled', nextMap)
+      writeGlobalPrefs({ disabledAgents: enable ? [] : [...KNOWN_INTEGRATION_AGENTS] }, os.homedir())
+      const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+      orca.panels.post('deliverables.updated', snap)
+      return { ok: true, integration: snap.integration }
     } catch (err) {
       return {
         ok: false,
-        integration: await getHostIntegrationStatus(),
+        integration: await getHostIntegrationStatus(settings.agentEnabled),
         error: err instanceof Error ? err.message : String(err)
       }
     }
@@ -779,30 +864,37 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('deliverables.toggleAgentIntegration', async (input) => {
     const agentId = String(input?.agentId || '')
+    const rawSettings = await orca.settings.get().catch(() => ({}))
+    const settings = normalizeSettings(rawSettings as Record<string, unknown>)
     if (!KNOWN_INTEGRATION_AGENTS.includes(agentId)) {
       return {
         ok: false,
-        integration: await getHostIntegrationStatus(),
+        integration: await getHostIntegrationStatus(settings.agentEnabled),
         error: `未知 Agent: ${agentId}`
       }
     }
     try {
+      const enable = Boolean(input.enable)
       setAgentIntegrationEnabled({
         pluginRoot: getPluginRoot(),
         agentId,
-        enable: Boolean(input.enable),
+        enable,
         homeDir: os.homedir()
       })
-      const integration = await getHostIntegrationStatus()
-      if (latestSnapshot) {
-        latestSnapshot = { ...latestSnapshot, integration, updatedAtMs: Date.now() }
-        orca.panels.post('deliverables.updated', latestSnapshot)
-      }
-      return { ok: true, integration }
+      const nextMap: Record<string, boolean> = { ...settings.agentEnabled, [agentId]: enable }
+      await orca.settings.set('agentEnabled', nextMap)
+      const prevDisabled = readGlobalPrefs(os.homedir()).disabledAgents || []
+      const nextDisabled = enable
+        ? prevDisabled.filter((id) => id !== agentId)
+        : [...prevDisabled, agentId]
+      writeGlobalPrefs({ disabledAgents: nextDisabled }, os.homedir())
+      const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+      orca.panels.post('deliverables.updated', snap)
+      return { ok: true, integration: snap.integration }
     } catch (err) {
       return {
         ok: false,
-        integration: await getHostIntegrationStatus(),
+        integration: await getHostIntegrationStatus(settings.agentEnabled),
         error: err instanceof Error ? err.message : String(err)
       }
     }

@@ -2,9 +2,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  KNOWN_INTEGRATION_AGENTS,
   applyAdditionalAgentIntegrations,
   getAdditionalAgentIntegrationStatus
 } from './agents/integrations.mjs'
+
+export { KNOWN_INTEGRATION_AGENTS }
 
 const HOOK_KEY = 'deliverables-radar'
 const RULE_FILENAME = 'deliverables-radar.md'
@@ -78,16 +81,20 @@ export function getGlobalPrefsPath(homeDir = os.homedir()) {
  */
 export function readGlobalPrefs(homeDir = os.homedir()) {
   const file = getGlobalPrefsPath(homeDir)
-  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca' }} */
-  const defaults = { tailCardOpenMode: 'last', lastTailOpenMode: 'system' }
+  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[] }} */
+  const defaults = { tailCardOpenMode: 'last', lastTailOpenMode: 'system', disabledAgents: [] }
   if (!fs.existsSync(file)) return defaults
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
     const mode = parsed?.tailCardOpenMode
     const last = parsed?.lastTailOpenMode
+    const disabledAgents = Array.isArray(parsed?.disabledAgents)
+      ? parsed.disabledAgents.map((id) => String(id || '')).filter(Boolean)
+      : []
     return {
       tailCardOpenMode: mode === 'system' || mode === 'orca' || mode === 'last' ? mode : 'last',
-      lastTailOpenMode: last === 'orca' || last === 'system' ? last : 'system'
+      lastTailOpenMode: last === 'orca' || last === 'system' ? last : 'system',
+      disabledAgents
     }
   } catch {
     return defaults
@@ -96,9 +103,9 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
 
 /**
  * Persist global Deliverables Radar preferences cleanly.
- * @param {Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca' }>} patch
+ * @param {Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[] }>} patch
  * @param {string} [homeDir]
- * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca' }}
+ * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[] }}
  */
 export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
   const current = readGlobalPrefs(homeDir)
@@ -110,7 +117,10 @@ export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
     lastTailOpenMode:
       patch?.lastTailOpenMode === 'orca' || patch?.lastTailOpenMode === 'system'
         ? patch.lastTailOpenMode
-        : current.lastTailOpenMode
+        : current.lastTailOpenMode,
+    disabledAgents: Array.isArray(patch?.disabledAgents)
+      ? [...new Set(patch.disabledAgents.map((id) => String(id || '')).filter(Boolean))]
+      : current.disabledAgents
   }
   try {
     const dir = getDeliverablesIndexDir(homeDir)

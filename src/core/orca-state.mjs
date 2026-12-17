@@ -206,6 +206,8 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
     const activeTabMap = {}
     const activeGroupMap = {}
     const tabGroupsMap = {}
+    const tabsByWorktreeMap = {}
+    const terminalLayoutsMap = {}
     try {
       const ps = new sqlite.DatabaseSync(profileDb, { readOnly: true })
       try {
@@ -220,6 +222,12 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
         if (payload?.tabGroups && typeof payload.tabGroups === 'object') {
           Object.assign(tabGroupsMap, payload.tabGroups)
         }
+        if (payload?.tabsByWorktree && typeof payload.tabsByWorktree === 'object') {
+          Object.assign(tabsByWorktreeMap, payload.tabsByWorktree)
+        }
+        if (payload?.terminalLayoutsByTabId && typeof payload.terminalLayoutsByTabId === 'object') {
+          Object.assign(terminalLayoutsMap, payload.terminalLayoutsByTabId)
+        }
         const partRows = ps
           .prepare('SELECT part_key, payload FROM profile_state_document_parts WHERE domain = ?')
           .all('workspaceSession')
@@ -231,6 +239,8 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
             if (keys[0] === 'activeTabIdByWorktree') activeTabMap[keys[1]] = parsedVal
             else if (keys[0] === 'activeGroupIdByWorktree') activeGroupMap[keys[1]] = parsedVal
             else if (keys[0] === 'tabGroups') tabGroupsMap[keys[1]] = parsedVal
+            else if (keys[0] === 'tabsByWorktree') tabsByWorktreeMap[keys[1]] = parsedVal
+            else if (keys[0] === 'terminalLayoutsByTabId') terminalLayoutsMap[keys[1]] = parsedVal
           } catch {
             // ignore malformed part
           }
@@ -283,11 +293,32 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
       }
     }
 
+    let launchAgent = null
+    let ptyId = null
+    if (!m) {
+      const tabs =
+        (Array.isArray(tabsByWorktreeMap[workspaceKey]) ? tabsByWorktreeMap[workspaceKey] : null) ||
+        (Array.isArray(tabsByWorktreeMap[baseWorktreeKey]) ? tabsByWorktreeMap[baseWorktreeKey] : [])
+      const tab = tabs.find((item) => item && item.id === tabId)
+      if (tab) {
+        if (typeof tab.launchAgent === 'string' && tab.launchAgent.trim()) {
+          launchAgent = tab.launchAgent.trim()
+        }
+        const layout = terminalLayoutsMap[tabId]
+        const activeLeaf = layout?.activeLeafId
+        const leafPty = activeLeaf && layout?.ptyIdsByLeafId ? layout.ptyIdsByLeafId[activeLeaf] : null
+        if (typeof leafPty === 'string' && leafPty.trim()) ptyId = leafPty.trim()
+        else if (typeof tab.ptyId === 'string' && tab.ptyId.trim()) ptyId = tab.ptyId.trim()
+      }
+    }
+
     const info = {
       tabId,
-      key: `${workspaceKey}|${tabId}|${providerSessionId || ''}`,
+      key: `${workspaceKey}|${tabId}|${providerSessionId || ptyId || ''}`,
       provider,
-      providerSessionId
+      providerSessionId,
+      launchAgent,
+      ptyId
     }
     infoCache.set(cacheKey, { stamps, info })
     return info

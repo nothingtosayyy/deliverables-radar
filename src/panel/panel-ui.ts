@@ -34,34 +34,35 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.31'
+const PLUGIN_VERSION = '0.1.32'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
-const CORE_INTEGRATION_IDS = new Set(['antigravity', 'qoder'])
-const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
-  { id: 'claude', label: 'Claude Code', vendor: 'Anthropic' },
-  { id: 'codex', label: 'Codex', vendor: 'OpenAI' },
-  { id: 'copilot', label: 'GitHub Copilot', vendor: 'GitHub' },
-  { id: 'gemini', label: 'Gemini CLI', vendor: 'Google' },
-  { id: 'antigravity', label: 'Antigravity', vendor: 'Google' },
-  { id: 'qoder', label: 'Qoder CLI', vendor: 'Alibaba' },
-  { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba' },
-  { id: 'zcode', label: 'ZCode', vendor: 'Z.ai' },
-  { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode' },
-  { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode' },
-  { id: 'pi', label: 'Pi', vendor: 'Pi' },
-  { id: 'omp', label: 'OMP', vendor: 'Pi' },
-  { id: 'prime-agent', label: 'Prime Agent', vendor: 'Pi' },
-  { id: 'grok', label: 'Grok', vendor: 'xAI' },
-  { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent' }
+type IntegrationTier = 'core' | 'ready' | 'partial'
+const AGENT_INTEGRATIONS: Array<{
+  id: string
+  label: string
+  vendor: string
+  tier: IntegrationTier
+  chatSurface: boolean
+}> = [
+  { id: 'antigravity', label: 'Antigravity', vendor: 'Google', tier: 'core', chatSurface: true },
+  { id: 'qoder', label: 'Qoder CLI', vendor: 'Alibaba', tier: 'core', chatSurface: false },
+  { id: 'claude', label: 'Claude Code', vendor: 'Anthropic', tier: 'ready', chatSurface: true },
+  { id: 'codex', label: 'Codex', vendor: 'OpenAI', tier: 'ready', chatSurface: true },
+  { id: 'gemini', label: 'Gemini CLI', vendor: 'Google', tier: 'ready', chatSurface: true },
+  { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba', tier: 'ready', chatSurface: true },
+  { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent', tier: 'ready', chatSurface: true },
+  { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
+  { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
+  { id: 'zcode', label: 'ZCode', vendor: 'Z.ai', tier: 'ready', chatSurface: false },
+  { id: 'pi', label: 'Pi', vendor: 'Pi', tier: 'ready', chatSurface: true },
+  { id: 'omp', label: 'OMP', vendor: 'Pi', tier: 'ready', chatSurface: true },
+  { id: 'prime-agent', label: 'Prime Agent', vendor: 'Pi', tier: 'ready', chatSurface: false },
+  { id: 'copilot', label: 'Copilot', vendor: 'GitHub', tier: 'ready', chatSurface: true },
+  { id: 'grok', label: 'Grok', vendor: 'xAI', tier: 'partial', chatSurface: true }
 ]
-
-const AGENT_INTEGRATION_GROUPS: Array<{ vendor: string; agents: Array<{ id: string; label: string }> }> = []
-for (const agent of AGENT_INTEGRATIONS) {
-  const last = AGENT_INTEGRATION_GROUPS[AGENT_INTEGRATION_GROUPS.length - 1]
-  if (last && last.vendor === agent.vendor) last.agents.push(agent)
-  else AGENT_INTEGRATION_GROUPS.push({ vendor: agent.vendor, agents: [agent] })
-}
+const CORE_INTEGRATIONS = AGENT_INTEGRATIONS.filter((agent) => agent.tier === 'core')
+const EXPERIMENTAL_INTEGRATIONS = AGENT_INTEGRATIONS.filter((agent) => agent.tier !== 'core')
 
 function makeIcon(paths: Array<{ tag: string; attrs: Record<string, string> }>) {
   return h(
@@ -192,21 +193,22 @@ const I18N = {
     daysAgo: (d: number) => `${d} 天前`,
     secOpening: '打开方式',
     secFiltering: '显示过滤',
-    secIntegration: '对话集成',
+    secIntegration: 'Agent 支持',
     secLanguage: '语言',
     secOther: '其他',
     secAbout: '关于',
+    aboutSubtitle: '按真实对话轮次自动归集、排序并呈现交付成果，过滤过程脚本与临时文件，让每次对话的产出清晰可查。',
     lblAboutAuthor: '作者',
     lblAboutVersion: '版本',
-    lblAboutSupported: 'Agent 支持状态（Orca 28 个 Agent）',
-    aboutStatusLive: '本机实际可用且已适配',
-    aboutStatusLiveList: 'Antigravity、Qoder CLI',
-    aboutStatusReady: '代码已适配，但本机没装 CLI / 被 Orca 禁用，未实机验证',
-    aboutStatusReadyList: 'Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、ZCode、Pi、OMP、Prime Agent、Copilot',
-    aboutStatusPartial: '部分适配（仅保留 Grok）',
-    aboutStatusPartialList: 'Grok',
-    aboutStatusNone: '未完成适配（不再关注）',
-    aboutStatusNoneList: 'DSH、Devin、Kimi、MiMo Code、Muse、JCode、Hermes、Command Code、Qwen Code、Cursor、Kiro、Droid、Amp',
+    lblAboutLicense: '开源协议',
+    lblAboutSupported: '支持范围',
+    aboutCoreBadge: '完整支持',
+    aboutCoreAgents: 'Antigravity（Chat + 右侧栏）、Qoder CLI（终端 + 右侧栏）',
+    aboutCoreDesc: '完整支持会话轮次解析与右侧栏交付物归集；在支持 Orca Chat 模式的工具中同时提供回复末尾卡片。',
+    aboutExpBadge: '实验性支持（Beta）',
+    aboutExpAgents: 'Claude Code、Codex、Gemini CLI、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok（Chat + 右侧栏）；ZCode、Prime Agent（终端 + 右侧栏）',
+    aboutExpDesc: '在「设置 → Agent 支持」中通过唯一总开关控制每个工具的全部功能；关闭后，该工具会话窗口内的右侧栏将同步停用。',
+    aboutPrivacyNote: '纯本地运行，不上传对话内容或工作区文件，不发起额外网络请求。',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
     aboutClose: '关闭',
@@ -221,19 +223,21 @@ const I18N = {
     optLangAuto: '跟随 Orca',
     optLangZh: '简体中文',
     optLangEn: 'English',
-    lblChatHook: '对话末尾自动生成卡片',
-    descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
-    descAgentIntegrations: '仅显示 Orca 当前可用且已适配集成的 Agent；常规集成仅 Antigravity、Qoder CLI，其余归入实验性集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables（完整路径见 README）。',
-    integrationNoAvailable: '未检测到 Orca 可用的 Agent 集成。',
-    experimentalIntegrations: '实验性 Agent 集成',
-    experimentalHint: '以下集成已写入配置但未在本机实机验证（其中 Grok 为部分适配），仅显示 Orca 当前可用的 Agent。',
-    experimentalEmpty: '当前没有 Orca 可用的实验性集成。',
-    integrationInfoTitle: '集成说明',
-    integrationEnabled: '已启用',
-    integrationDisabled: '未启用',
+    descAgentIntegrations: '每个 Agent 的总开关控制该工具在本插件中的全部功能：开启后提供右侧栏交付物归集、轮次解析，并在支持 Orca Chat 模式的工具中自动配置回复末尾卡片；关闭后在该 Agent 会话窗口中右侧栏将停用，同时清理插件本地配置（写前自动备份 *.bak-deliverables，路径详见 README）。',
+    integrationNoAvailable: '未检测到可用的核心 Agent。',
+    experimentalIntegrations: '实验性支持',
+    experimentalHint: '以下工具处于实验性支持（Beta）阶段，仅对当前 Orca 环境中已安装并启用的工具开放开关；其中 ZCode、Prime Agent 在 Orca 中仅支持终端模式（提供右侧栏归集，不含 Chat 卡片）。',
+    integrationUnavailableBadge: '未安装或未启用',
+    integrationInfoTitle: '功能开关说明',
+    integrationEnabledChat: '已启用（右侧栏 + Chat 卡片）',
+    integrationEnabledSidebar: '已启用（右侧栏 + 轮次解析）',
+    integrationDisabled: '已关闭（该会话下右侧栏不可用）',
     integrationAbsent: '未检测到本机配置',
-    integrationOn: (name: string) => `已开启 ${name} 集成`,
-    integrationOff: (name: string) => `已关闭 ${name} 集成`,
+    integrationOn: (name: string) => `已开启 ${name} 功能`,
+    integrationOff: (name: string) => `已关闭 ${name} 功能`,
+    disabledAgentTitle: (name: string) => `${name} 功能已关闭`,
+    disabledAgentDesc: (name: string) => `当前会话所属的 ${name} 已在插件设置中关闭；开启后将恢复右侧栏交付物归集与会话联动功能。`,
+    enableAgentBtn: (name: string) => `开启 ${name} 功能`,
     hookOn: '已开启对话末尾自动生成卡片',
     hookOff: '已关闭对话末尾自动生成卡片',
     showGuideAgain: '重新显示首次使用提示',
@@ -297,21 +301,22 @@ const I18N = {
     daysAgo: (d: number) => `${d}d ago`,
     secOpening: 'Opening Behavior',
     secFiltering: 'Display & Filtering',
-    secIntegration: 'Chat Integration',
+    secIntegration: 'Agent Support',
     secLanguage: 'Language',
     secOther: 'Other',
     secAbout: 'About',
+    aboutSubtitle: 'Automatically collects, ranks, and presents real deliverables by conversation turn while filtering out temporary scripts and build noise.',
     lblAboutAuthor: 'Author',
     lblAboutVersion: 'Version',
-    lblAboutSupported: 'Agent support status (28 Orca agents)',
-    aboutStatusLive: 'Locally available and adapted',
-    aboutStatusLiveList: 'Antigravity, Qoder CLI',
-    aboutStatusReady: 'Code adapted, but CLI missing locally / disabled in Orca; not live-verified',
-    aboutStatusReadyList: 'Claude Code, Codex, Gemini CLI, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, ZCode, Pi, OMP, Prime Agent, Copilot',
-    aboutStatusPartial: 'Partially adapted (only Grok retained)',
-    aboutStatusPartialList: 'Grok',
-    aboutStatusNone: 'Not adapted (no longer tracked)',
-    aboutStatusNoneList: 'DSH, Devin, Kimi, MiMo Code, Muse, JCode, Hermes, Command Code, Qwen Code, Cursor, Kiro, Droid, Amp',
+    lblAboutLicense: 'License',
+    lblAboutSupported: 'Compatibility',
+    aboutCoreBadge: 'Core Support',
+    aboutCoreAgents: 'Antigravity (Chat + Sidebar), Qoder CLI (Terminal + Sidebar)',
+    aboutCoreDesc: 'Full turn-level transcript parsing and sidebar deliverable tracking, plus end-of-reply cards on Orca Chat-capable agents.',
+    aboutExpBadge: 'Experimental (Beta)',
+    aboutExpAgents: 'Claude Code, Codex, Gemini CLI, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok (Chat + Sidebar); ZCode, Prime Agent (Terminal + Sidebar)',
+    aboutExpDesc: 'Each agent is controlled by a single master switch under Settings → Agent Support; disabling turns off the sidebar in that agent\'s sessions.',
+    aboutPrivacyNote: 'Runs 100% locally with no external network requests or workspace uploads.',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
     aboutClose: 'Close',
@@ -326,19 +331,21 @@ const I18N = {
     optLangAuto: 'Follow Orca',
     optLangZh: '简体中文',
     optLangEn: 'English',
-    lblChatHook: 'Auto-card at chat end',
-    descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
-    descAgentIntegrations: 'Shows only agents currently available in Orca with an implemented integration; core integrations are limited to Antigravity and Qoder CLI, everything else is under experimental: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups (full paths in README).',
-    integrationNoAvailable: 'No Orca-available agent integrations detected.',
-    experimentalIntegrations: 'Experimental agent integrations',
-    experimentalHint: 'These integrations write config entries but were not live-verified on this machine (Grok is only partially adapted) and only appear when available in Orca.',
-    experimentalEmpty: 'No experimental integrations available in Orca right now.',
-    integrationInfoTitle: 'Integration details',
-    integrationEnabled: 'Enabled',
-    integrationDisabled: 'Disabled',
+    descAgentIntegrations: 'Each master switch controls all plugin features for that agent: enabling provides sidebar tracking, turn parsing, and chat-end cards for Orca Chat-capable agents; disabling makes the sidebar unavailable in that agent\'s sessions and cleans up plugin config entries (*.bak-deliverables backup; paths in README).',
+    integrationNoAvailable: 'No available core agents detected.',
+    experimentalIntegrations: 'Experimental support',
+    experimentalHint: 'Experimental agents are in Beta and switches appear only when active in Orca. ZCode and Prime Agent run in terminal mode only in Orca (sidebar tracking without Chat cards).',
+    integrationUnavailableBadge: 'Not installed',
+    integrationInfoTitle: 'Agent control details',
+    integrationEnabledChat: 'Enabled (sidebar + Chat cards)',
+    integrationEnabledSidebar: 'Enabled (sidebar + turn parsing)',
+    integrationDisabled: 'Disabled (sidebar unavailable in sessions)',
     integrationAbsent: 'Local config not detected',
-    integrationOn: (name: string) => `${name} integration enabled`,
-    integrationOff: (name: string) => `${name} integration disabled`,
+    integrationOn: (name: string) => `Enabled ${name}`,
+    integrationOff: (name: string) => `Disabled ${name}`,
+    disabledAgentTitle: (name: string) => `${name} is disabled`,
+    disabledAgentDesc: (name: string) => `Deliverables Radar is turned off for ${name}. Enable it to restore sidebar tracking and session features.`,
+    enableAgentBtn: (name: string) => `Enable ${name}`,
     hookOn: 'Chat-end auto cards enabled',
     hookOff: 'Chat-end auto cards disabled',
     showGuideAgain: 'Show quick tip again',
@@ -432,6 +439,7 @@ function App() {
   const [currentCollapsed, setCurrentCollapsed] = useState<boolean>(false)
   const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(true)
   const [aboutOpen, setAboutOpen] = useState<boolean>(false)
+  const [aboutClosing, setAboutClosing] = useState<boolean>(false)
   const [integrationInfoOpen, setIntegrationInfoOpen] = useState<boolean>(false)
   const [experimentalOpen, setExperimentalOpen] = useState<boolean>(false)
   const [isScanning, setIsScanning] = useState<boolean>(false)
@@ -450,6 +458,33 @@ function App() {
   const activeWorkspaceIdRef = useRef<string | null>(null)
   const workspaceInitRef = useRef<boolean>(false)
   const pollEpochRef = useRef<number>(0)
+  const aboutCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const openAbout = useCallback(() => {
+    if (aboutCloseTimerRef.current) {
+      clearTimeout(aboutCloseTimerRef.current)
+      aboutCloseTimerRef.current = null
+    }
+    setAboutClosing(false)
+    setAboutOpen(true)
+  }, [])
+
+  const closeAbout = useCallback(() => {
+    if (!aboutOpen || aboutClosing) return
+    setAboutClosing(true)
+    if (aboutCloseTimerRef.current) clearTimeout(aboutCloseTimerRef.current)
+    aboutCloseTimerRef.current = setTimeout(() => {
+      aboutCloseTimerRef.current = null
+      setAboutOpen(false)
+      setAboutClosing(false)
+    }, 210)
+  }, [aboutClosing, aboutOpen])
+
+  useEffect(() => {
+    return () => {
+      if (aboutCloseTimerRef.current) clearTimeout(aboutCloseTimerRef.current)
+    }
+  }, [])
 
   const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
   const tRef = useRef<LangStrings>(t)
@@ -458,37 +493,9 @@ function App() {
     () => new Set(snapshot?.integration?.presentAgents || []),
     [snapshot?.integration?.presentAgents]
   )
-  const visibleIntegrationGroups = useMemo(
-    () =>
-      AGENT_INTEGRATION_GROUPS.map((group) => ({
-        vendor: group.vendor,
-        agents: group.agents.filter((agent) => presentIntegrationIds.has(agent.id))
-      })).filter((group) => group.agents.length > 0),
+  const experimentalAvailableCount = useMemo(
+    () => EXPERIMENTAL_INTEGRATIONS.filter((agent) => presentIntegrationIds.has(agent.id)).length,
     [presentIntegrationIds]
-  )
-  const coreIntegrationGroups = useMemo(
-    () =>
-      visibleIntegrationGroups
-        .map((group) => ({
-          vendor: group.vendor,
-          agents: group.agents.filter((agent) => CORE_INTEGRATION_IDS.has(agent.id))
-        }))
-        .filter((group) => group.agents.length > 0),
-    [visibleIntegrationGroups]
-  )
-  const experimentalIntegrationGroups = useMemo(
-    () =>
-      visibleIntegrationGroups
-        .map((group) => ({
-          vendor: group.vendor,
-          agents: group.agents.filter((agent) => !CORE_INTEGRATION_IDS.has(agent.id))
-        }))
-        .filter((group) => group.agents.length > 0),
-    [visibleIntegrationGroups]
-  )
-  const experimentalAgentCount = useMemo(
-    () => experimentalIntegrationGroups.reduce((sum, group) => sum + group.agents.length, 0),
-    [experimentalIntegrationGroups]
   )
 
   const notify = useCallback((text: string, status: 'success' | 'info' | 'error' = 'success') => {
@@ -979,6 +986,52 @@ function App() {
     )
   }
 
+  const renderIntegrationControl = (
+    agent: { id: string; label: string; chatSurface: boolean },
+    supportingLabel = false
+  ) => {
+    const isPresent = presentIntegrationIds.has(agent.id)
+    const enabledList = snapshot?.integration?.enabledAgents ?? snapshot?.integration?.installedAgents ?? []
+    const isEnabled = enabledList.includes(agent.id)
+    if (!isPresent) {
+      return h(
+        'div',
+        { key: agent.id, className: 'dr-agent-readonly-row' },
+        h(Text, { type: supportingLabel ? 'supporting' : 'label', size: 'sm' }, agent.label),
+        h(
+          'div',
+          { className: 'dr-agent-readonly-meta' },
+          h(Badge, { variant: 'neutral', label: t.integrationUnavailableBadge })
+        )
+      )
+    }
+    return h(Switch, {
+      key: agent.id,
+      label: agent.label,
+      description: isEnabled
+        ? agent.chatSurface
+          ? t.integrationEnabledChat
+          : t.integrationEnabledSidebar
+        : t.integrationDisabled,
+      labelPosition: 'start',
+      labelSpacing: 'spread',
+      width: '100%',
+      value: isEnabled,
+      onChange: async (checked: boolean) => {
+        const res = (await window.orca.plugin.request(
+          'deliverables.toggleAgentIntegration',
+          { agentId: agent.id, enable: checked }
+        )) as { ok: boolean; error?: string }
+        if (res.ok) {
+          notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
+          await refresh()
+        } else {
+          notify(res.error || 'Failed', 'error')
+        }
+      }
+    })
+  }
+
   const hasAnyDeliverables =
     currentItems.length > 0 || historyItems.length > 0 || others.length > 0
 
@@ -1050,7 +1103,12 @@ function App() {
             value: activeTab,
             onChange: (value: string) => {
               setActiveTab(value)
+              if (aboutCloseTimerRef.current) {
+                clearTimeout(aboutCloseTimerRef.current)
+                aboutCloseTimerRef.current = null
+              }
               setAboutOpen(false)
+              setAboutClosing(false)
             },
             hasDivider: true,
             size: 'md',
@@ -1103,30 +1161,60 @@ function App() {
           ? h(
               'div',
               { id: 'dr-panel-files', role: 'tabpanel' },
-              h(
-                VStack,
-                { gap: 3 },
-                !guideDismissed
-                  ? h(Banner, {
-                      status: 'info',
-                      title: t.guideTitle,
-                      description: filenameClickMode === 'orca' ? t.guideDescOrca : t.guideDescSystem,
-                      isDismissable: true,
-                      dismissLabel: t.guideDismiss,
-                      onDismiss: dismissGuide
-                    })
-                  : null,
-                h(TextInput, {
-                  label: t.searchLabel,
-                  isLabelHidden: true,
-                  type: 'search',
-                  size: 'sm',
-                  width: '100%',
-                  value: query,
-                  placeholder: t.searchPlaceholder,
-                  onChange: handleSearchChange
-                }),
-                !hasAnyDeliverables
+              snapshot?.disabledAgent
+                ? h(
+                    VStack,
+                    { gap: 3, align: 'center' },
+                    h(EmptyState, {
+                      title: t.disabledAgentTitle(snapshot.disabledAgent.label),
+                      description: t.disabledAgentDesc(snapshot.disabledAgent.label),
+                      isCompact: true
+                    }),
+                    presentIntegrationIds.has(snapshot.disabledAgent.id)
+                      ? h(Button, {
+                          label: t.enableAgentBtn(snapshot.disabledAgent.label),
+                          variant: 'primary',
+                          size: 'sm',
+                          onClick: async () => {
+                            const disabled = snapshot.disabledAgent!
+                            const res = (await window.orca.plugin.request(
+                              'deliverables.toggleAgentIntegration',
+                              { agentId: disabled.id, enable: true }
+                            )) as { ok: boolean; error?: string }
+                            if (res.ok) {
+                              notify(t.integrationOn(disabled.label))
+                              await refresh()
+                            } else {
+                              notify(res.error || 'Failed', 'error')
+                            }
+                          }
+                        })
+                      : null
+                  )
+                : h(
+                    VStack,
+                    { gap: 3 },
+                    !guideDismissed
+                      ? h(Banner, {
+                          status: 'info',
+                          title: t.guideTitle,
+                          description: filenameClickMode === 'orca' ? t.guideDescOrca : t.guideDescSystem,
+                          isDismissable: true,
+                          dismissLabel: t.guideDismiss,
+                          onDismiss: dismissGuide
+                        })
+                      : null,
+                    h(TextInput, {
+                      label: t.searchLabel,
+                      isLabelHidden: true,
+                      type: 'search',
+                      size: 'sm',
+                      width: '100%',
+                      value: query,
+                      placeholder: t.searchPlaceholder,
+                      onChange: handleSearchChange
+                    }),
+                    !hasAnyDeliverables
                   ? h(EmptyState, {
                       title: t.emptyTitle,
                       description: t.emptyPure,
@@ -1214,8 +1302,8 @@ function App() {
                           )
                         : null
                     )
+                  )
               )
-            )
           : h(
               'div',
               { id: 'dr-panel-settings', role: 'tabpanel' },
@@ -1289,7 +1377,7 @@ function App() {
                 integrationInfoOpen
                   ? h(
                       Text,
-                      { type: 'supporting', size: 'xsm', color: 'secondary' },
+                      { type: 'supporting', size: 'sm', color: 'secondary' },
                       t.descAgentIntegrations
                     )
                   : null,
@@ -1299,46 +1387,15 @@ function App() {
                   h(
                     VStack,
                     { gap: 3 },
-                    coreIntegrationGroups.length === 0
-                      ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.integrationNoAvailable)
-                      : null,
-                    ...coreIntegrationGroups.map((group) =>
-                      h(
-                        'div',
-                        { key: group.vendor, className: 'dr-vendor-group' },
-                        ...group.agents.map((agent) => h(Switch, {
-                          key: agent.id,
-                          label: agent.label,
-                          description: (snapshot?.integration?.installedAgents || []).includes(agent.id)
-                            ? t.integrationEnabled
-                            : t.integrationDisabled,
-                          labelPosition: 'start',
-                          labelSpacing: 'spread',
-                          width: '100%',
-                          value: (snapshot?.integration?.installedAgents || []).includes(agent.id),
-                          onChange: async (checked: boolean) => {
-                            const res = (await window.orca.plugin.request(
-                              'deliverables.toggleAgentIntegration',
-                              { agentId: agent.id, enable: checked }
-                            )) as { ok: boolean; error?: string }
-                            if (res.ok) {
-                              notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
-                              await refresh()
-                            } else {
-                              notify(res.error || 'Failed', 'error')
-                            }
-                          }
-                        }))
-                      )
-                    ),
+                    ...CORE_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, false)),
                     h(Divider, {}),
                     h(
                       HStack,
                       { justify: 'start', align: 'center', gap: 1 },
                       h(Button, {
-                        label: experimentalAgentCount > 0
-                          ? `${t.experimentalIntegrations} (${experimentalAgentCount})`
-                          : t.experimentalIntegrations,
+                        label: experimentalAvailableCount > 0
+                          ? `${t.experimentalIntegrations} (${experimentalAvailableCount}/${EXPERIMENTAL_INTEGRATIONS.length})`
+                          : `${t.experimentalIntegrations} (${EXPERIMENTAL_INTEGRATIONS.length})`,
                         tooltip: t.experimentalHint,
                         icon: experimentalOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
                         variant: 'ghost',
@@ -1351,39 +1408,8 @@ function App() {
                       ? h(
                           VStack,
                           { gap: 2 },
-                          h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.experimentalHint),
-                          experimentalIntegrationGroups.length === 0
-                            ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.experimentalEmpty)
-                            : null,
-                          ...experimentalIntegrationGroups.map((group) =>
-                            h(
-                              'div',
-                              { key: group.vendor, className: 'dr-vendor-group' },
-                              ...group.agents.map((agent) => h(Switch, {
-                          key: agent.id,
-                          label: agent.label,
-                          description: (snapshot?.integration?.installedAgents || []).includes(agent.id)
-                            ? t.integrationEnabled
-                            : t.integrationDisabled,
-                          labelPosition: 'start',
-                          labelSpacing: 'spread',
-                          width: '100%',
-                          value: (snapshot?.integration?.installedAgents || []).includes(agent.id),
-                          onChange: async (checked: boolean) => {
-                            const res = (await window.orca.plugin.request(
-                              'deliverables.toggleAgentIntegration',
-                              { agentId: agent.id, enable: checked }
-                            )) as { ok: boolean; error?: string }
-                            if (res.ok) {
-                              notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
-                              await refresh()
-                            } else {
-                              notify(res.error || 'Failed', 'error')
-                            }
-                          }
-                        }))
-                            )
-                          )
+                          h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.experimentalHint),
+                          ...EXPERIMENTAL_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, true))
                         )
                       : null
                   )
@@ -1447,8 +1473,8 @@ function App() {
               icon: ICON_INFO,
               variant: 'ghost',
               size: 'sm',
-              'aria-expanded': aboutOpen,
-              onClick: () => setAboutOpen(true)
+              'aria-expanded': aboutOpen && !aboutClosing,
+              onClick: openAbout
             } as Parameters<typeof Button>[0]),
             h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, `v${PLUGIN_VERSION}`)
           )
@@ -1476,7 +1502,22 @@ function App() {
       activeTab === 'settings' && aboutOpen
         ? h(
             'div',
-            { className: 'dr-about-page', role: 'dialog', 'aria-modal': 'true', 'aria-label': t.secAbout },
+            {
+              className: `dr-about-page${aboutClosing ? ' dr-about-closing' : ''}`,
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': t.secAbout,
+              onAnimationEnd: () => {
+                if (aboutClosing) {
+                  if (aboutCloseTimerRef.current) {
+                    clearTimeout(aboutCloseTimerRef.current)
+                    aboutCloseTimerRef.current = null
+                  }
+                  setAboutOpen(false)
+                  setAboutClosing(false)
+                }
+              }
+            },
             h(
               'header',
               { className: 'dr-about-head' },
@@ -1491,7 +1532,7 @@ function App() {
                   isIconOnly: true,
                   variant: 'ghost',
                   size: 'sm',
-                  onClick: () => setAboutOpen(false)
+                  onClick: closeAbout
                 })
               )
             ),
@@ -1499,55 +1540,64 @@ function App() {
               'div',
               { className: 'dr-about-body' },
               h(
-                VStack,
-                { gap: 3 },
+                'div',
+                { className: 'dr-about-hero' },
+                h(Text, { type: 'large', size: 'lg', weight: 'bold' }, 'Deliverables Radar'),
+                h(Text, { type: 'body', size: 'sm', color: 'secondary' }, t.aboutSubtitle)
+              ),
+              h(
+                'div',
+                { className: 'dr-about-meta-list' },
                 h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(
-                    VStack,
-                    { gap: 2 },
-                    h(
-                      HStack,
-                      { justify: 'between', align: 'center', gap: 2 },
-                      h(Text, { type: 'label', size: 'sm' }, t.lblAboutAuthor),
-                      h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, PLUGIN_AUTHOR)
-                    ),
-                    h(Divider, {}),
-                    h(
-                      HStack,
-                      { justify: 'between', align: 'center', gap: 2 },
-                      h(Text, { type: 'label', size: 'sm' }, t.lblAboutVersion),
-                      h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, `v${PLUGIN_VERSION}`)
-                    )
-                  )
+                  'div',
+                  { className: 'dr-about-meta-item' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary' }, t.lblAboutVersion),
+                  h(Text, { type: 'body', size: 'sm', weight: 'medium' }, `v${PLUGIN_VERSION}`)
                 ),
                 h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(
-                    VStack,
-                    { gap: 2 },
-                    h(Text, { type: 'label', size: 'sm' }, t.lblAboutSupported),
-                    h(
-                      'div',
-                      { className: 'dr-about-status-table' },
-                      ...[
-                        [t.aboutStatusLive, t.aboutStatusLiveList],
-                        [t.aboutStatusReady, t.aboutStatusReadyList],
-                        [t.aboutStatusPartial, t.aboutStatusPartialList],
-                        [t.aboutStatusNone, t.aboutStatusNoneList]
-                      ].map(([label, agents]) =>
-                        h(
-                          'div',
-                          { key: label, className: 'dr-about-status-row' },
-                          h(Text, { type: 'label', size: 'xsm', color: 'secondary', weight: 'bold' }, label),
-                          h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, agents)
-                        )
-                      )
-                    )
-                  )
+                  'div',
+                  { className: 'dr-about-meta-item' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary' }, t.lblAboutAuthor),
+                  h(Text, { type: 'body', size: 'sm' }, PLUGIN_AUTHOR)
                 ),
+                h(
+                  'div',
+                  { className: 'dr-about-meta-item' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary' }, t.lblAboutLicense),
+                  h(Text, { type: 'body', size: 'sm' }, 'MIT')
+                )
+              ),
+              h(
+                'div',
+                { className: 'dr-about-section' },
+                h(Text, { type: 'label', size: 'sm', weight: 'bold' }, t.lblAboutSupported),
+                h(
+                  'div',
+                  { className: 'dr-about-tier' },
+                  h(
+                    'div',
+                    { className: 'dr-about-tier-head' },
+                    h(Badge, { variant: 'blue', label: t.aboutCoreBadge }),
+                    h(Text, { type: 'body', size: 'sm', weight: 'medium' }, t.aboutCoreAgents)
+                  ),
+                  h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.aboutCoreDesc)
+                ),
+                h(
+                  'div',
+                  { className: 'dr-about-tier' },
+                  h(
+                    'div',
+                    { className: 'dr-about-tier-head' },
+                    h(Badge, { variant: 'neutral', label: t.aboutExpBadge })
+                  ),
+                  h(Text, { type: 'body', size: 'sm' }, t.aboutExpAgents),
+                  h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.aboutExpDesc)
+                )
+              ),
+              h(
+                'div',
+                { className: 'dr-about-foot' },
+                h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.aboutPrivacyNote),
                 h(
                   HStack,
                   { justify: 'start' },

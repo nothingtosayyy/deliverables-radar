@@ -5,7 +5,7 @@ import path from 'node:path'
 import { classifyAndRankDeliverables } from '../core/classifier.mjs'
 import { collectCandidateFiles } from '../core/collector.mjs'
 import { emitChatVisualCard } from '../core/card-html.mjs'
-import { getDeliverablesIndexDir } from '../core/hook-installer.mjs'
+import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer.mjs'
 
 function readStdin() {
   return new Promise((resolve) => {
@@ -70,6 +70,12 @@ function turnAlreadyHasVisual(transcriptPath) {
 }
 
 async function main() {
+  const prefs = readGlobalPrefs(os.homedir())
+  if (Array.isArray(prefs.disabledAgents) && prefs.disabledAgents.includes('antigravity')) {
+    process.stdout.write('{}')
+    return
+  }
+
   const raw = await readStdin()
   let input = {}
   try {
