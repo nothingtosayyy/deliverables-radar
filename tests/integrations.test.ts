@@ -198,3 +198,31 @@ test('qoder-cn requires the qoderclicn CLI rather than only ~/.qoder-cn data', (
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('filters integration status to agents available in Orca', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-orca-filter-'))
+  try {
+    const write = (rel, obj) => {
+      const file = path.join(home, rel)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, JSON.stringify(obj), 'utf8')
+      return file
+    }
+    write('.claude.json', { mcpServers: {} })
+    write('.claude/settings.json', {})
+    write('.qoder/settings.json', { hooks: { Stop: [] } })
+    write('.qoder/mcp.json', { mcpServers: {} })
+
+    const all = getIntegrationStatus(home)
+    assert.equal(all.presentAgents?.includes('claude'), true)
+    assert.equal(all.presentAgents?.includes('qoder'), true)
+
+    const filtered = getIntegrationStatus(home, ['qoder'])
+    assert.equal(filtered.presentAgents?.includes('claude') || false, false)
+    assert.equal(filtered.installedAgents?.includes('claude') || false, false)
+    assert.equal(filtered.presentAgents?.includes('qoder'), true)
+    assert.equal(filtered.hookInstalled, false)
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

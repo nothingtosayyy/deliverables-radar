@@ -31,6 +31,20 @@ const PANEL_ID = 'deliverables-radar'
 const STATUS_ITEM_ID = 'deliverables-count'
 const BUSY_AGENT_STATES = new Set(['running', 'busy', 'working', 'thinking', 'streaming', 'tool_calling'])
 const COMPLETED_AGENT_STATES = new Set(['done', 'waiting', 'idle', 'completed'])
+const KNOWN_INTEGRATION_AGENTS = [
+  'antigravity',
+  'qoder',
+  'qoder-cn',
+  'claude',
+  'codex',
+  'gemini',
+  'qwen-code',
+  'codebuddy',
+  'kiro',
+  'cursor',
+  'copilot',
+  'opencode'
+]
 
 interface WorkerSettings extends PanelSettingsState {
   includeArchivedVersions: boolean
@@ -45,6 +59,47 @@ function getPluginRoot(): string {
   } catch {
     return process.cwd()
   }
+}
+
+let orcaInstalledAgentsCache: { atMs: number; ids: string[] | null } | null = null
+
+async function getOrcaInstalledAgentIds(): Promise<string[] | null> {
+  const now = Date.now()
+  const ttl = orcaInstalledAgentsCache?.ids ? 30000 : 8000
+  if (orcaInstalledAgentsCache && now - orcaInstalledAgentsCache.atMs < ttl) {
+    return orcaInstalledAgentsCache.ids
+  }
+  const candidates = [
+    process.env.ORCA_CLI_COMMAND,
+    'orca',
+    process.platform === 'win32' ? 'orca.exe' : null
+  ].filter((c): c is string => Boolean(c))
+  let ids: string[] | null = null
+  for (const cmd of candidates) {
+    try {
+      const { stdout } = await execFileAsync(cmd, ['agent', 'installed', '--json'], {
+        timeout: 5000,
+        windowsHide: true,
+        maxBuffer: 2 * 1024 * 1024
+      })
+      const parsed = JSON.parse(String(stdout))
+      const agents = parsed?.result?.agents
+      if (Array.isArray(agents)) {
+        ids = agents.map((a: { id?: unknown }) => String(a?.id || '')).filter(Boolean)
+        break
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  orcaInstalledAgentsCache = { atMs: now, ids }
+  return ids
+}
+
+async function getHostIntegrationStatus(): Promise<DeliverablesSnapshot['integration']> {
+  const home = os.homedir()
+  const available = await getOrcaInstalledAgentIds()
+  return getIntegrationStatus(home, available)
 }
 
 function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
@@ -362,7 +417,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       filenameClickMode: settings.filenameClickMode
     }
     const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)
-    const integration = getIntegrationStatus(os.homedir())
+    const integration = await getHostIntegrationStatus()
 
     if (!target.workspacePath || !fs.existsSync(target.workspacePath)) {
       const empty: DeliverablesSnapshot = {
@@ -698,11 +753,12 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('deliverables.toggleHook', async (input) => {
     try {
-      const integration = setChatIntegrationEnabled({
+      setChatIntegrationEnabled({
         pluginRoot: getPluginRoot(),
         enable: Boolean(input.enable),
         homeDir: os.homedir()
       })
+      const integration = await getHostIntegrationStatus()
       if (latestSnapshot) {
         latestSnapshot = { ...latestSnapshot, integration, updatedAtMs: Date.now() }
         orca.panels.post('deliverables.updated', latestSnapshot)
@@ -711,43 +767,29 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch (err) {
       return {
         ok: false,
-        integration: getIntegrationStatus(os.homedir()),
+        integration: await getHostIntegrationStatus(),
         error: err instanceof Error ? err.message : String(err)
       }
     }
   })
-
-  const KNOWN_INTEGRATION_AGENTS = [
-    'antigravity',
-    'qoder',
-    'qoder-cn',
-    'claude',
-    'codex',
-    'gemini',
-    'qwen-code',
-    'codebuddy',
-    'kiro',
-    'cursor',
-    'copilot',
-    'opencode'
-  ]
 
   orca.panels.handle('deliverables.toggleAgentIntegration', async (input) => {
     const agentId = String(input?.agentId || '')
     if (!KNOWN_INTEGRATION_AGENTS.includes(agentId)) {
       return {
         ok: false,
-        integration: getIntegrationStatus(os.homedir()),
+        integration: await getHostIntegrationStatus(),
         error: `未知 Agent: ${agentId}`
       }
     }
     try {
-      const integration = setAgentIntegrationEnabled({
+      setAgentIntegrationEnabled({
         pluginRoot: getPluginRoot(),
         agentId,
         enable: Boolean(input.enable),
         homeDir: os.homedir()
       })
+      const integration = await getHostIntegrationStatus()
       if (latestSnapshot) {
         latestSnapshot = { ...latestSnapshot, integration, updatedAtMs: Date.now() }
         orca.panels.post('deliverables.updated', latestSnapshot)
@@ -756,7 +798,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch (err) {
       return {
         ok: false,
-        integration: getIntegrationStatus(os.homedir()),
+        integration: await getHostIntegrationStatus(),
         error: err instanceof Error ? err.message : String(err)
       }
     }

@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.27'
+const PLUGIN_VERSION = '0.1.28'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
@@ -214,7 +214,8 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: '对话末尾自动生成卡片',
     descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
-    descAgentIntegrations: '按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables；未检测到本机配置的 Agent 不可开启（完整路径见 README）。',
+    descAgentIntegrations: '仅显示 Orca 当前检测到的 Agent；按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables（完整路径见 README）。',
+    integrationNoAvailable: '未检测到 Orca 可用的 Agent 集成。',
     integrationInfoTitle: '集成说明',
     integrationEnabled: '已启用',
     integrationDisabled: '未启用',
@@ -310,7 +311,8 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: 'Auto-card at chat end',
     descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
-    descAgentIntegrations: 'Enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups; agents without local config cannot be enabled (full paths in README).',
+    descAgentIntegrations: 'Shows only agents currently detected by Orca: enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups (full paths in README).',
+    integrationNoAvailable: 'No Orca-available agent integrations detected.',
     integrationInfoTitle: 'Integration details',
     integrationEnabled: 'Enabled',
     integrationDisabled: 'Disabled',
@@ -431,6 +433,18 @@ function App() {
   const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
   const tRef = useRef<LangStrings>(t)
   tRef.current = t
+  const presentIntegrationIds = useMemo(
+    () => new Set(snapshot?.integration?.presentAgents || []),
+    [snapshot?.integration?.presentAgents]
+  )
+  const visibleIntegrationGroups = useMemo(
+    () =>
+      AGENT_INTEGRATION_GROUPS.map((group) => ({
+        vendor: group.vendor,
+        agents: group.agents.filter((agent) => presentIntegrationIds.has(agent.id))
+      })).filter((group) => group.agents.length > 0),
+    [presentIntegrationIds]
+  )
 
   const notify = useCallback((text: string, status: 'success' | 'info' | 'error' = 'success') => {
     setToast({ text, status })
@@ -1240,26 +1254,23 @@ function App() {
                   h(
                     VStack,
                     { gap: 3 },
-                    ...AGENT_INTEGRATION_GROUPS.map((group) =>
+                    visibleIntegrationGroups.length === 0
+                      ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.integrationNoAvailable)
+                      : null,
+                    ...visibleIntegrationGroups.map((group) =>
                       h(
                         'div',
                         { key: group.vendor, className: 'dr-vendor-group' },
                         ...group.agents.map((agent) => {
-                          const present = (snapshot?.integration?.presentAgents || []).includes(agent.id)
                           const enabled = (snapshot?.integration?.installedAgents || []).includes(agent.id)
                           return h(Switch, {
                             key: agent.id,
                             label: agent.label,
-                            description: present
-                              ? enabled
-                                ? t.integrationEnabled
-                                : t.integrationDisabled
-                              : t.integrationAbsent,
+                            description: enabled ? t.integrationEnabled : t.integrationDisabled,
                             labelPosition: 'start',
                             labelSpacing: 'spread',
                             width: '100%',
                             value: enabled,
-                            isDisabled: !present,
                             onChange: async (checked: boolean) => {
                               const res = (await window.orca.plugin.request(
                                 'deliverables.toggleAgentIntegration',

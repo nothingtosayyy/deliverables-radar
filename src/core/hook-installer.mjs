@@ -137,8 +137,9 @@ export function resolveTailEffectiveMode(prefs) {
  * Inspect whether the optional chat integration is currently installed for
  * Antigravity/Gemini (~/.gemini/config) and Qoder CLI (~/.qoder).
  * @param {string} [homeDir]
+ * @param {string[] | null} [availableAgentIds] When provided (e.g. Orca's installed agents), only these agents are reported as present/installed.
  */
-export function getIntegrationStatus(homeDir = os.homedir()) {
+export function getIntegrationStatus(homeDir = os.homedir(), availableAgentIds = null) {
   const cfgDir = getGeminiConfigDir(homeDir)
   const hooksPath = path.join(cfgDir, 'hooks.json')
   const rulePath = path.join(cfgDir, 'rules', RULE_FILENAME)
@@ -188,17 +189,22 @@ export function getIntegrationStatus(homeDir = os.homedir()) {
   if (isQoderConfigPresent(homeDir)) presentAgents.push('qoder')
   for (const id of extra.presentAgents || []) presentAgents.push(id)
 
+  const allowed = Array.isArray(availableAgentIds) ? new Set(availableAgentIds) : null
+  const filterAllowed = (ids) => (allowed ? ids.filter((id) => allowed.has(id)) : ids)
+  const visibleInstalled = filterAllowed(installedAgents)
+  const visiblePresent = filterAllowed(presentAgents)
+
   return {
     hooksPath,
     rulePath,
-    hookInstalled: agyHookInstalled || qoderHookInstalled || extra.installedAgents.length > 0,
+    hookInstalled: visibleInstalled.length > 0,
     ruleInstalled,
     qoderSettingsPath,
     qoderMcpPath,
     qoderHookInstalled,
     qoderMcpInstalled,
-    installedAgents,
-    presentAgents
+    installedAgents: visibleInstalled,
+    presentAgents: visiblePresent
   }
 }
 

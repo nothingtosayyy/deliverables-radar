@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.27-2563eb?style=flat-square" alt="version 0.1.27" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.28-2563eb?style=flat-square" alt="version 0.1.28" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
@@ -111,7 +111,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### 对话集成写入范围
 
-在「设置」→「对话集成」中可按 Agent 分别开启或关闭集成开关。启用某个 Agent 时，只会修改**本机已安装**（对应配置/工具目录已存在；Qoder CN 还需存在 Orca 调用的 `qoderclicn` CLI）的 Agent，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。
+在「设置」→「对话集成」中只列出 Orca 当前检测为可用的 Agent（以 `orca agent installed` 为准；未安装 CLI 或在 Orca 设置中被禁用的 Agent 不显示），可按 Agent 分别开启或关闭集成开关。启用某个 Agent 时，还会要求对应本机配置/工具目录已存在，且只写入 `deliverables-radar` 自己的键；写前生成 `*.bak-deliverables` 备份，关闭开关会移除插件自己的键并删除插件创建后变空的规则文件。不会为未安装的工具创建配置目录。Qoder CN 仅在安装了 Orca 调用的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）时才会出现，仅存在 `~/.qoder-cn` 数据目录不算可用。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
