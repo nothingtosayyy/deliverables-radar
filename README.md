@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.35-2563eb?style=flat-square" alt="version 0.1.35" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.36-2563eb?style=flat-square" alt="version 0.1.36" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-39%20passed-16a34a?style=flat-square" alt="tests 39 passed" />
@@ -47,7 +47,7 @@ Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧�
 | **完整支持** | Qoder CLI | Orca 终端模式 + 右侧栏交付物归集与轮次解析 |
 | **实验性支持（Beta）** | Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok | 右侧栏交付物归集 + 回复末尾卡片（Orca Chat 模式） |
 
-> 说明：在「设置 → Agent 支持」中，常规支持与实验性支持列表均清晰可见；每个 Agent 由唯一总开关控制全部功能，关闭后该工具会话窗口内的右侧栏同步停用，并清理插件写入的配置项。只有当前环境中已在 Orca 安装并启用的工具才会开放开关，未安装项仅只读展示状态，不会写入任何本地配置目录。
+> 说明：实验性支持（Beta）工具可能会有一些不适配问题，但仅可能影响展示效率。在「设置 → Agent 支持」中，每个工具由总开关控制全部功能：开启后整理右侧栏交付物并在支持的 Chat 模式回复末尾生成卡片；关闭后该工具会话窗口内的右侧栏同步停用，并清理插件写入的本地配置。只有已在 Orca 安装并启用的工具才会开放开关，未安装项仅只读展示状态。
 
 ## 工作原理
 
