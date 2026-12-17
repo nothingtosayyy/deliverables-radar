@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.36'
+const PLUGIN_VERSION = '0.1.37'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -204,7 +204,7 @@ const I18N = {
     aboutCoreDesc: '完整支持按轮次归集右侧栏交付物；在支持 Orca Chat 模式的工具（Antigravity）中同时提供回复末尾卡片，Qoder CLI 提供终端模式下的右侧栏归集。',
     aboutExpBadge: '实验性支持（Beta）',
     aboutExpAgents: 'Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok',
-    aboutExpDesc: '处于实验性支持（Beta）阶段，可能会有一些不适配问题，但仅可能影响展示效率。可在「设置 → Agent 支持」中通过各工具的总开关开启或关闭全部功能。',
+    aboutExpDesc: '处于实验性支持（Beta）阶段，可能存在轻微适配偏差，仅影响交付物的识别与展示效率。可在「设置 → Agent 支持」中通过各工具的总开关开启或关闭全部功能。',
     aboutPrivacyNote: '纯本地运行，不上传对话内容或工作区文件，不发起额外网络请求。',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
@@ -223,7 +223,7 @@ const I18N = {
     descAgentIntegrations: '开启后，将在右侧栏按轮次整理该工具的交付物，并在支持的 Chat 模式回复末尾生成卡片。关闭后，该工具会话窗口内的右侧栏会同步停用，并清理插件写入的本地配置（改动前自动留存备份，路径详见 README）。',
     integrationNoAvailable: '未检测到可用的核心 Agent。',
     experimentalIntegrations: '实验性支持',
-    experimentalHint: '以下工具处于实验性支持（Beta）阶段，可能会有一些不适配问题，但仅可能影响展示效率。',
+    experimentalHint: '以下工具处于实验性支持（Beta）阶段，可能存在轻微适配偏差，仅影响交付物的识别与展示效率。',
     integrationUnavailableBadge: '未安装或未启用',
     integrationInfoTitle: '功能开关说明',
     integrationEnabledChat: '已启用',
@@ -312,7 +312,7 @@ const I18N = {
     aboutCoreDesc: 'Full support for turn-grouped sidebar deliverables, with end-of-reply cards in Orca Chat mode (Antigravity) and sidebar tracking for Qoder CLI.',
     aboutExpBadge: 'Experimental (Beta)',
     aboutExpAgents: 'Claude Code, Codex, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok',
-    aboutExpDesc: 'In Beta: may have minor compatibility issues, which would only affect display efficiency. Use each agent\'s master switch in Settings → Agent Support to toggle all features.',
+    aboutExpDesc: 'In Beta: minor integration differences may occur and only affect deliverable detection and display efficiency. Use each agent\'s master switch in Settings → Agent Support to toggle all features.',
     aboutPrivacyNote: 'Runs 100% locally with no external network requests or workspace uploads.',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
@@ -331,7 +331,7 @@ const I18N = {
     descAgentIntegrations: 'Enabling turns on sidebar deliverable tracking and turn grouping for that agent, plus end-of-reply cards in supported Chat sessions. Disabling turns off the sidebar in that agent\'s sessions and removes plugin-managed config entries (with automatic backups; see README).',
     integrationNoAvailable: 'No available core agents detected.',
     experimentalIntegrations: 'Experimental support',
-    experimentalHint: 'Experimental tools are in Beta and may have minor compatibility issues, which would only affect display efficiency.',
+    experimentalHint: 'Experimental tools are in Beta; minor integration differences may occur and only affect deliverable detection and display efficiency.',
     integrationUnavailableBadge: 'Not installed',
     integrationInfoTitle: 'Agent control details',
     integrationEnabledChat: 'Enabled',
