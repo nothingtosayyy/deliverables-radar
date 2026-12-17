@@ -232,6 +232,15 @@
       padding-top: 2px;
       letter-spacing: 0.02em;
     }
+    .dr-vendor-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dr-vendor-group + .dr-vendor-group {
+      padding-top: 10px;
+      border-top: 1px solid color-mix(in srgb, var(--orca-border, #e5e7eb) 70%, transparent);
+    }
     .dr-group-head {
       display: flex;
       align-items: center;

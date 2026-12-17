@@ -34,23 +34,30 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.24'
+const PLUGIN_VERSION = '0.1.25'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
-const AGENT_INTEGRATIONS: Array<{ id: string; label: string }> = [
-  { id: 'antigravity', label: 'Antigravity' },
-  { id: 'qoder', label: 'Qoder CLI' },
-  { id: 'qoder-cn', label: 'Qoder CN' },
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'gemini', label: 'Gemini CLI' },
-  { id: 'qwen-code', label: 'Qwen Code' },
-  { id: 'codebuddy', label: 'CodeBuddy' },
-  { id: 'kiro', label: 'Kiro' },
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'copilot', label: 'Copilot' },
-  { id: 'opencode', label: 'OpenCode' }
+const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
+  { id: 'claude', label: 'Claude Code', vendor: 'Anthropic' },
+  { id: 'codex', label: 'Codex', vendor: 'OpenAI' },
+  { id: 'copilot', label: 'GitHub Copilot', vendor: 'GitHub' },
+  { id: 'cursor', label: 'Cursor', vendor: 'Cursor' },
+  { id: 'gemini', label: 'Gemini CLI', vendor: 'Google' },
+  { id: 'antigravity', label: 'Antigravity', vendor: 'Google' },
+  { id: 'qoder', label: 'Qoder CLI', vendor: 'Alibaba' },
+  { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba' },
+  { id: 'qwen-code', label: 'Qwen Code', vendor: 'Alibaba' },
+  { id: 'opencode', label: 'OpenCode', vendor: 'Open Source' },
+  { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent' },
+  { id: 'kiro', label: 'Kiro', vendor: 'AWS' }
 ]
+
+const AGENT_INTEGRATION_GROUPS: Array<{ vendor: string; agents: Array<{ id: string; label: string }> }> = []
+for (const agent of AGENT_INTEGRATIONS) {
+  const last = AGENT_INTEGRATION_GROUPS[AGENT_INTEGRATION_GROUPS.length - 1]
+  if (last && last.vendor === agent.vendor) last.agents.push(agent)
+  else AGENT_INTEGRATION_GROUPS.push({ vendor: agent.vendor, agents: [agent] })
+}
 
 function makeIcon(paths: Array<{ tag: string; attrs: Record<string, string> }>) {
   return h(
@@ -181,7 +188,9 @@ const I18N = {
     daysAgo: (d: number) => `${d} 天前`,
     secOpening: '打开方式',
     secFiltering: '显示过滤',
-    secIntegration: '对话集成与语言',
+    secIntegration: '对话集成',
+    secLanguage: '语言',
+    secOther: '其他',
     secAbout: '关于',
     lblAboutAuthor: '作者',
     lblAboutVersion: '版本',
@@ -274,7 +283,9 @@ const I18N = {
     daysAgo: (d: number) => `${d}d ago`,
     secOpening: 'Opening Behavior',
     secFiltering: 'Display & Filtering',
-    secIntegration: 'Chat Integration & Language',
+    secIntegration: 'Chat Integration',
+    secLanguage: 'Language',
+    secOther: 'Other',
     secAbout: 'About',
     lblAboutAuthor: 'Author',
     lblAboutVersion: 'Version',
@@ -1214,69 +1225,91 @@ function App() {
                       { type: 'supporting', size: 'xsm', color: 'secondary' },
                       t.descAgentIntegrations
                     ),
-                    ...AGENT_INTEGRATIONS.map((agent) => {
-                      const present = (snapshot?.integration?.presentAgents || []).includes(agent.id)
-                      const enabled = (snapshot?.integration?.installedAgents || []).includes(agent.id)
-                      return h(Switch, {
-                        key: agent.id,
-                        label: agent.label,
-                        description: present
-                          ? enabled
-                            ? t.integrationEnabled
-                            : t.integrationDisabled
-                          : t.integrationAbsent,
-                        labelPosition: 'start',
-                        labelSpacing: 'spread',
-                        width: '100%',
-                        value: enabled,
-                        isDisabled: !present,
-                        onChange: async (checked: boolean) => {
-                          const res = (await window.orca.plugin.request(
-                            'deliverables.toggleAgentIntegration',
-                            { agentId: agent.id, enable: checked }
-                          )) as { ok: boolean; error?: string }
-                          if (res.ok) {
-                            notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
-                            await refresh()
-                          } else {
-                            notify(res.error || 'Failed', 'error')
-                          }
-                        }
-                      })
-                    }),
-                    h(Divider, {}),
-                    h(Selector, {
-                      label: t.lblLanguage,
-                      description: t.descLanguage,
-                      value: snapshot?.settings?.language || 'auto',
-                      width: '100%',
-                      size: 'sm',
-                      options: [
-                        { value: 'auto', label: t.optLangAuto },
-                        { value: 'zh-CN', label: t.optLangZh },
-                        { value: 'en', label: t.optLangEn }
-                      ],
-                      onChange: async (val: string) => {
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          language: val as PluginLanguage
+                    ...AGENT_INTEGRATION_GROUPS.map((group) =>
+                      h(
+                        'div',
+                        { key: group.vendor, className: 'dr-vendor-group' },
+                        h(Text, { type: 'label', size: 'xsm', color: 'secondary', weight: 'bold' }, group.vendor),
+                        ...group.agents.map((agent) => {
+                          const present = (snapshot?.integration?.presentAgents || []).includes(agent.id)
+                          const enabled = (snapshot?.integration?.installedAgents || []).includes(agent.id)
+                          return h(Switch, {
+                            key: agent.id,
+                            label: agent.label,
+                            description: present
+                              ? enabled
+                                ? t.integrationEnabled
+                                : t.integrationDisabled
+                              : t.integrationAbsent,
+                            labelPosition: 'start',
+                            labelSpacing: 'spread',
+                            width: '100%',
+                            value: enabled,
+                            isDisabled: !present,
+                            onChange: async (checked: boolean) => {
+                              const res = (await window.orca.plugin.request(
+                                'deliverables.toggleAgentIntegration',
+                                { agentId: agent.id, enable: checked }
+                              )) as { ok: boolean; error?: string }
+                              if (res.ok) {
+                                notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
+                                await refresh()
+                              } else {
+                                notify(res.error || 'Failed', 'error')
+                              }
+                            }
+                          })
                         })
-                        await refresh()
-                      }
-                    })
+                      )
+                    )
                   )
                 ),
-                guideDismissed
-                  ? h(
-                      HStack,
-                      { justify: 'start' },
-                      h(Button, {
-                        label: t.showGuideAgain,
-                        variant: 'ghost',
-                        size: 'sm',
-                        onClick: reopenGuide
+                h(
+                  'div',
+                  { className: 'dr-sec-title' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secLanguage)
+                ),
+                h(
+                  Card,
+                  { variant: 'default', padding: 3 },
+                  h(Selector, {
+                    label: t.lblLanguage,
+                    description: t.descLanguage,
+                    value: snapshot?.settings?.language || 'auto',
+                    width: '100%',
+                    size: 'sm',
+                    options: [
+                      { value: 'auto', label: t.optLangAuto },
+                      { value: 'zh-CN', label: t.optLangZh },
+                      { value: 'en', label: t.optLangEn }
+                    ],
+                    onChange: async (val: string) => {
+                      await window.orca.plugin.request('deliverables.updateSettings', {
+                        language: val as PluginLanguage
                       })
-                    )
-                  : null
+                      await refresh()
+                    }
+                  })
+                ),
+                h(
+                  'div',
+                  { className: 'dr-sec-title' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secOther)
+                ),
+                h(
+                  Card,
+                  { variant: 'default', padding: 2 },
+                  h(
+                    HStack,
+                    { justify: 'start' },
+                    h(Button, {
+                      label: t.showGuideAgain,
+                      variant: 'ghost',
+                      size: 'sm',
+                      onClick: reopenGuide
+                    })
+                  )
+                )
               )
             )
       ),
