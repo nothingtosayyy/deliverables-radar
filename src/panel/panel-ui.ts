@@ -34,7 +34,7 @@ import type {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.29'
+const PLUGIN_VERSION = '0.1.30'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 const AGENT_INTEGRATIONS: Array<{ id: string; label: string; vendor: string }> = [
@@ -202,10 +202,10 @@ const I18N = {
     secAbout: '关于',
     lblAboutAuthor: '作者',
     lblAboutVersion: '版本',
-    lblAboutSupported: '已支持的对话对象（Orca 28 个 Agent）',
-    aboutTargetQoder: '会话轮次解析：专用格式支持 Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、OpenCode / OpenCode 2、ZCode；通用 JSON/JSONL 支持 Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code；Devin 使用工作区扫描兜底。',
-    aboutTargetAgy: '对话尾卡片集成：Hook 型支持 Antigravity、Qoder / Qoder CN、Claude Code；MCP+规则型支持 Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent；MCP 型支持 ZCode、Droid、Grok、Amp。仅显示 Orca 当前可用的 Agent。',
-    aboutTargetOrca: '其余 8 个 Orca Agent（MiMo Code、Devin、Kimi、Muse、DSH、JCode、Hermes、Command Code）暂无自动对话尾集成：右侧栏仍可查看轮次解析结果，或由 Agent 手动调用 MCP 工具 deliverables_summarize。',
+    lblAboutSupported: '对话对象覆盖说明（Orca 28 个 Agent 仅完成目录登记）',
+    aboutTargetQoder: '解析适配：专用解析器 Antigravity、Qoder / Qoder CN、Claude Code、CodeBuddy、Codex、Gemini CLI、OpenCode / OpenCode 2、ZCode；通用 JSON/JSONL 解析 Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code（未逐一实测）；Devin 使用工作区扫描兜底。',
+    aboutTargetAgy: '对话尾卡片集成（已实现配置写入器，共 20 个 Agent，非全部）：Hook 型 Antigravity、Qoder / Qoder CN、Claude Code；MCP+规则型 Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent；MCP 型 ZCode、Droid、Grok、Amp。设置页只显示 Orca 当前可用且已实现集成的 Agent。',
+    aboutTargetOrca: '未适配自动对话尾集成的 8 个 Orca Agent：MiMo Code、Devin、Kimi、Muse、DSH、JCode、Hermes、Command Code（本机 Orca 可用的 DSH 也尚未提供集成写入器）。这 8 个仍可通过右侧栏查看轮次解析/工作区扫描结果，或由 Agent 手动调用 MCP 工具 deliverables_summarize。',
     aboutGithub: 'GitHub 仓库',
     aboutGithubPending: 'GitHub 仓库（待发布）',
     aboutClose: '关闭',
@@ -222,7 +222,7 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: '对话末尾自动生成卡片',
     descChatHook: '开启后，AI 结束回复时会自动在聊天末尾附上交付物卡片。会向本机已安装的 Antigravity、Qoder / Qoder CN、Claude Code、Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode 写入插件自己的 Stop Hook / MCP / 规则片段（仅改插件自己的键，写前备份 *.bak-deliverables；关闭时清理，完整路径见 README）。',
-    descAgentIntegrations: '仅显示 Orca 当前检测到的 Agent；按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables（完整路径见 README）。',
+    descAgentIntegrations: '仅显示 Orca 当前可用且已适配集成的 Agent（并非全部 Orca Agent）；按 Agent 单独开启或关闭对话末尾卡片集成：只写入插件自己的 Stop Hook / MCP / 规则片段并备份 *.bak-deliverables（完整路径见 README）。',
     integrationNoAvailable: '未检测到 Orca 可用的 Agent 集成。',
     integrationInfoTitle: '集成说明',
     integrationEnabled: '已启用',
@@ -299,10 +299,10 @@ const I18N = {
     secAbout: 'About',
     lblAboutAuthor: 'Author',
     lblAboutVersion: 'Version',
-    lblAboutSupported: 'Supported Chat Targets (all 28 Orca agents)',
-    aboutTargetQoder: 'Turn parsing: dedicated formats for Antigravity, Qoder / Qoder CN, Claude Code, CodeBuddy, Codex, Gemini CLI, OpenCode / OpenCode 2 and ZCode; generic JSON/JSONL for Pi / OMP / Prime Agent, Copilot, DSH, Qwen Code, Cursor, Kimi, MiMo Code, Droid, Grok, Muse, JCode, Kiro, Hermes, Amp and Command Code; Devin falls back to workspace scan.',
-    aboutTargetAgy: 'Chat-tail integrations: hook-based for Antigravity, Qoder / Qoder CN, Claude Code; MCP + rule for Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot, OpenCode / OpenCode 2, Pi / OMP / Prime Agent; MCP-only for ZCode, Droid, Grok and Amp. Only agents currently available in Orca are shown.',
-    aboutTargetOrca: 'The remaining 8 Orca agents (MiMo Code, Devin, Kimi, Muse, DSH, JCode, Hermes, Command Code) have no automatic chat-tail integration yet: side-panel turn parsing still works, or the agent can call the deliverables_summarize MCP tool manually.',
+    lblAboutSupported: 'Coverage notes (28 Orca agents catalogued, not all fully adapted)',
+    aboutTargetQoder: 'Parsing: dedicated parsers for Antigravity, Qoder / Qoder CN, Claude Code, CodeBuddy, Codex, Gemini CLI, OpenCode / OpenCode 2 and ZCode; generic JSON/JSONL parsing for Pi / OMP / Prime Agent, Copilot, DSH, Qwen Code, Cursor, Kimi, MiMo Code, Droid, Grok, Muse, JCode, Kiro, Hermes, Amp and Command Code (not individually verified); Devin falls back to workspace scan.',
+    aboutTargetAgy: 'Chat-tail integrations (config writers implemented for 20 agents, not all): hook-based for Antigravity, Qoder / Qoder CN, Claude Code; MCP + rule for Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot, OpenCode / OpenCode 2, Pi / OMP / Prime Agent; MCP-only for ZCode, Droid, Grok and Amp. Settings only lists agents that are currently available in Orca and have an implemented integration.',
+    aboutTargetOrca: '8 Orca agents have no automatic chat-tail integration yet: MiMo Code, Devin, Kimi, Muse, DSH, JCode, Hermes, Command Code (DSH is available in Orca on this machine, but has no integration writer yet). They still appear in side-panel turn parsing/workspace scan, or the agent can call the deliverables_summarize MCP tool manually.',
     aboutGithub: 'GitHub Repository',
     aboutGithubPending: 'GitHub repository (coming soon)',
     aboutClose: 'Close',
@@ -319,7 +319,7 @@ const I18N = {
     optLangEn: 'English',
     lblChatHook: 'Auto-card at chat end',
     descChatHook: 'Attach a deliverable card prompt after AI turns. Writes only this plugin\'s Stop hook / MCP / rule entries into installed Antigravity, Qoder / Qoder CN, Claude Code, Codex, Gemini CLI, Qwen Code, CodeBuddy, Kiro, Cursor, Copilot and OpenCode configs (backs up as *.bak-deliverables and cleans up on disable; full paths in README).',
-    descAgentIntegrations: 'Shows only agents currently detected by Orca: enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups (full paths in README).',
+    descAgentIntegrations: 'Shows only agents currently available in Orca with an implemented integration (not all Orca agents): enable or disable the chat-tail card integration per agent: writes only this plugin\'s Stop hook / MCP / rule entries with *.bak-deliverables backups (full paths in README).',
     integrationNoAvailable: 'No Orca-available agent integrations detected.',
     integrationInfoTitle: 'Integration details',
     integrationEnabled: 'Enabled',

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.29-2563eb?style=flat-square" alt="version 0.1.29" /></a>
+  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.30-2563eb?style=flat-square" alt="version 0.1.29" /></a>
   <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
   <img src="https://img.shields.io/badge/tests-35%20passed-16a34a?style=flat-square" alt="tests 35 passed" />
@@ -39,7 +39,9 @@
 
 ## 支持的 Agent
 
-Orca 当前支持的 **28 个 Agent** 均已登记，按实际解析能力分级：
+Orca 当前 **28 个 Agent 均已完成会话目录登记**，但登记不等于全部完成精确解析或对话尾集成适配。按实际实现情况分级如下：
+
+> 覆盖声明：专用解析器 10 个；通用 JSON/JSONL 解析 17 个（其中多数未逐一实测，仅覆盖常见结构）；Devin 为工作区扫描兜底。对话尾卡片集成仅实现了 20 个 Agent 的配置写入器，另外 8 个未适配（包括本机 Orca 可用的 DSH）。设置页只显示“Orca 当前可用 ∩ 插件已实现集成”的 Agent。
 
 | 能力 | Agent |
 | --- | --- |
@@ -47,7 +49,7 @@ Orca 当前支持的 **28 个 Agent** 均已登记，按实际解析能力分级
 | **目录探测 + 通用 JSON/JSONL 事件解析** | Pi / OMP / Prime Agent、Copilot、DSH、Qwen Code、Cursor、Kimi、MiMo Code、Droid、Grok、Muse、JCode、Kiro、Hermes、Amp、Command Code |
 | **云端优先，工作区扫描兜底** | Devin（若本地无会话记录，自动降级为工作区文件扫描） |
 
-**对话尾卡片集成**（仅列出 Orca 当前可用的 Agent，在设置中按 Agent 开启，安全合并并备份现有配置）：
+**对话尾卡片集成**（仅在设置中按 Agent 开启，安全合并并备份现有配置；共已实现 20 个 Agent，且只显示 Orca 当前可用且已适配集成的 Agent）：
 
 - Hook 型：Antigravity、Qoder / Qoder CN、Claude Code
 - MCP + 规则型：Codex、Gemini CLI、Qwen Code、CodeBuddy、Kiro、Cursor、Copilot、OpenCode / OpenCode 2、Pi / OMP / Prime Agent

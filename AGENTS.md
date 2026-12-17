@@ -6,7 +6,7 @@
    - 任何对 Orca 内部文件/数据库、其他工具配置或会话记录的读取，必须在 `README.md` 中明确列出：读取哪些文件/数据库、为什么需要、是否只读、是否本地完成，以及是否计划迁移到公开 Host API。
    - 当前明确的只读 Orca 数据库访问：`profile-state.db`（`workspaceSession` 状态分片）与 `agent-session-domain.db`（`agent_session_records`），仅通过 `node:sqlite` 的 `{ readOnly: true }` 读取，用于将顶栏活动标签映射到 provider 会话；禁止写入或上传。
 2. **对话集成开关的真实作用域**
-   - 设置页开关说明、关于页与 `README.md` 必须准确反映实际已实现的解析/集成能力，并与 Orca 当前 Agent 列表保持同步；禁止声称未实现的能力。新增 Agent 集成时必须同步更新三处。
+   - 设置页开关说明、关于页与 `README.md` 必须准确反映实际已实现的解析/集成能力，并与 Orca 当前 Agent 列表保持同步；禁止声称未实现的能力，禁止把“已登记/目录探测”表述为“已全部适配/已支持”。新增 Agent 集成时必须同步更新三处。
    - 设置页只显示 Orca 当前可用的 Agent（与 `orca agent installed` 对齐，未安装 CLI 或被 Orca 禁用的 Agent 不显示开关）；禁止仅凭配置/数据目录存在判定 Agent 可用（例如 Qoder CN 还需存在可执行的 `qoderclicn` CLI）。
    - 只允许写入本机实际存在的 Agent/工具目录：禁止为未安装的 Antigravity（`~/.gemini/config` 等）或 Qoder（`~/.qoder`）等工具创建配置目录。
    - 所有写入必须只操作插件自己的键、写前备份 `*.bak-deliverables`，关闭开关时移除自己的键，并删除插件创建后变空的规则文件（例如 `~/.cursor/rules/deliverables-radar.mdc`）。
