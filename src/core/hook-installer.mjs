@@ -79,10 +79,22 @@ export function getGlobalPrefsPath(homeDir = os.homedir()) {
  * @param {string} [homeDir]
  * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca' }}
  */
+const SUPPORTED_PREF_LANGUAGES = new Set([
+  'auto',
+  'zh-CN',
+  'zh-TW',
+  'en',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'es'
+])
+
 export function readGlobalPrefs(homeDir = os.homedir()) {
   const file = getGlobalPrefsPath(homeDir)
-  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[] }} */
-  const defaults = { tailCardOpenMode: 'last', lastTailOpenMode: 'system', disabledAgents: [] }
+  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string }} */
+  const defaults = { tailCardOpenMode: 'last', lastTailOpenMode: 'system', disabledAgents: [], language: 'auto' }
   if (!fs.existsSync(file)) return defaults
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -91,10 +103,12 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
     const disabledAgents = Array.isArray(parsed?.disabledAgents)
       ? parsed.disabledAgents.map((id) => String(id || '')).filter(Boolean)
       : []
+    const langRaw = String(parsed?.language || 'auto')
     return {
       tailCardOpenMode: mode === 'system' || mode === 'orca' || mode === 'last' ? mode : 'last',
       lastTailOpenMode: last === 'orca' || last === 'system' ? last : 'system',
-      disabledAgents
+      disabledAgents,
+      language: SUPPORTED_PREF_LANGUAGES.has(langRaw) ? langRaw : 'auto'
     }
   } catch {
     return defaults
@@ -120,7 +134,11 @@ export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
         : current.lastTailOpenMode,
     disabledAgents: Array.isArray(patch?.disabledAgents)
       ? [...new Set(patch.disabledAgents.map((id) => String(id || '')).filter(Boolean))]
-      : current.disabledAgents
+      : current.disabledAgents,
+    language:
+      typeof patch?.language === 'string' && SUPPORTED_PREF_LANGUAGES.has(patch.language)
+        ? patch.language
+        : current.language
   }
   try {
     const dir = getDeliverablesIndexDir(homeDir)

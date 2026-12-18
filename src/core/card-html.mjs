@@ -39,6 +39,138 @@ function renderIconSvg(ext) {
 
 const COPY_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
 
+const CARD_I18N = {
+  'zh-CN': {
+    title: '本次交付物',
+    count: (n) => `${n} 项`,
+    copyPath: '复制路径',
+    copied: '已复制',
+    copiedToast: '已复制文件路径',
+    locateToast: (name) => `已复制「${name}」路径；点击右侧「交付物」栏的「定位」按钮即可动画高亮并打开`,
+    collapse: '折叠',
+    expand: '展开',
+    folded: (n) => `▸ 已折叠 ${n} 项过程文件`,
+    empty: '本次未检测到用户交付文件',
+    markdownTitle: '**本次交付物清单**',
+    markdownFiltered: (n) => `- _已自动过滤 ${n} 项过程脚本/临时文件_`
+  },
+  'zh-TW': {
+    title: '本次交付物',
+    count: (n) => `${n} 項`,
+    copyPath: '複製路徑',
+    copied: '已複製',
+    copiedToast: '已複製檔案路徑',
+    locateToast: (name) => `已複製「${name}」路徑；點擊右側「交付物」欄的「定位」按鈕即可高亮並開啟`,
+    collapse: '摺疊',
+    expand: '展開',
+    folded: (n) => `▸ 已摺疊 ${n} 項過程檔案`,
+    empty: '本次未偵測到使用者交付檔案',
+    markdownTitle: '**本次交付物清單**',
+    markdownFiltered: (n) => `- _已自動過濾 ${n} 項過程腳本/暫存檔案_`
+  },
+  en: {
+    title: 'Deliverables',
+    count: (n) => `${n} ${n === 1 ? 'item' : 'items'}`,
+    copyPath: 'Copy Path',
+    copied: 'Copied',
+    copiedToast: 'File path copied',
+    locateToast: (name) => `Copied path for "${name}". Click "Locate" in the Deliverables sidebar to highlight it.`,
+    collapse: 'Collapse',
+    expand: 'Expand',
+    folded: (n) => `▸ Folded ${n} process ${n === 1 ? 'file' : 'files'}`,
+    empty: 'No user deliverables detected in this turn',
+    markdownTitle: '**Deliverables Summary**',
+    markdownFiltered: (n) => `- _Filtered ${n} process scripts / temporary files_`
+  },
+  ja: {
+    title: '今回の成果物',
+    count: (n) => `${n} 件`,
+    copyPath: 'パスをコピー',
+    copied: 'コピー済み',
+    copiedToast: 'ファイルパスをコピーしました',
+    locateToast: (name) => `「${name}」のパスをコピーしました。右側の「成果物」パネルの「強調表示」で移動できます。`,
+    collapse: '折りたたむ',
+    expand: '展開',
+    folded: (n) => `▸ 中間ファイル ${n} 件を折りたたみ`,
+    empty: 'このターンでは成果物が検出されませんでした',
+    markdownTitle: '**成果物一覧**',
+    markdownFiltered: (n) => `- _中間スクリプト・一時ファイル ${n} 件を除外しました_`
+  },
+  ko: {
+    title: '이번 턴 산출물',
+    count: (n) => `${n}개`,
+    copyPath: '경로 복사',
+    copied: '복사됨',
+    copiedToast: '파일 경로가 복사되었습니다',
+    locateToast: (name) => `"${name}" 경로를 복사했습니다. 오른쪽 "산출물" 패널에서 "찾기"를 눌러 강조할 수 있습니다.`,
+    collapse: '접기',
+    expand: '펼치기',
+    folded: (n) => `▸ 임시 과정 파일 ${n}개 접힘`,
+    empty: '이번 턴에 감지된 사용자 산출물이 없습니다',
+    markdownTitle: '**산출물 요약**',
+    markdownFiltered: (n) => `- _임시 스크립트/과정 파일 ${n}개 제외됨_`
+  },
+  fr: {
+    title: 'Livrables du tour',
+    count: (n) => `${n} ${n === 1 ? 'élément' : 'éléments'}`,
+    copyPath: 'Copier',
+    copied: 'Copié',
+    copiedToast: 'Chemin copié',
+    locateToast: (name) => `Chemin de « ${name} » copié. Cliquez sur « Localiser » dans le panneau Livrables.`,
+    collapse: 'Réduire',
+    expand: 'Développer',
+    folded: (n) => `▸ ${n} fichiers techniques masqués`,
+    empty: 'Aucun livrable utilisateur détecté pour ce tour',
+    markdownTitle: '**Résumé des livrables**',
+    markdownFiltered: (n) => `- _${n} scripts ou fichiers temporaires filtrés_`
+  },
+  de: {
+    title: 'Ergebnisse',
+    count: (n) => `${n} ${n === 1 ? 'Datei' : 'Dateien'}`,
+    copyPath: 'Pfad kopieren',
+    copied: 'Kopiert',
+    copiedToast: 'Dateipfad kopiert',
+    locateToast: (name) => `Pfad für „${name}“ kopiert. In der Seitenleiste auf „Finden“ klicken.`,
+    collapse: 'Einklappen',
+    expand: 'Ausklappen',
+    folded: (n) => `▸ ${n} Hilfsdateien eingeklappt`,
+    empty: 'Keine Ergebnisse in dieser Runde erkannt',
+    markdownTitle: '**Ergebnisübersicht**',
+    markdownFiltered: (n) => `- _${n} Hilfsskripte / temporäre Dateien ausgeblendet_`
+  },
+  es: {
+    title: 'Entregables',
+    count: (n) => `${n} ${n === 1 ? 'archivo' : 'archivos'}`,
+    copyPath: 'Copiar ruta',
+    copied: 'Copiado',
+    copiedToast: 'Ruta copiada',
+    locateToast: (name) => `Ruta de «${name}» copiada. Pulsa «Ubicar» en el panel Entregables para resaltarlo.`,
+    collapse: 'Contraer',
+    expand: 'Expandir',
+    folded: (n) => `▸ ${n} archivos de proceso contraídos`,
+    empty: 'No se detectaron entregables en este turno',
+    markdownTitle: '**Resumen de entregables**',
+    markdownFiltered: (n) => `- _Se filtraron ${n} scripts o archivos temporales_`
+  }
+}
+
+function normalizeCardLang(raw) {
+  const s = String(raw || '').trim()
+  if (s && s !== 'auto' && s in CARD_I18N) return s
+  if (s === 'auto') {
+    const sys = String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || 'zh-CN')
+    if (/^zh[-_](?:hant|tw|hk|mo)/i.test(sys)) return 'zh-TW'
+    if (/^zh/i.test(sys)) return 'zh-CN'
+    if (/^ja/i.test(sys)) return 'ja'
+    if (/^ko/i.test(sys)) return 'ko'
+    if (/^fr/i.test(sys)) return 'fr'
+    if (/^de/i.test(sys)) return 'de'
+    if (/^es/i.test(sys)) return 'es'
+    if (/^en/i.test(sys)) return 'en'
+  }
+  return 'zh-CN'
+}
+
 /**
  * Render an Orca-chat-visuals compliant self-contained floating HTML deliverable card page.
  * No open buttons are rendered inside the sandboxed visual; clicking a card/filename copies the path
@@ -48,7 +180,8 @@ const COPY_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" st
  *   deliverables: import('./classifier.mjs').ClassifiedDeliverable[],
  *   suppressed: import('./classifier.mjs').ClassifiedDeliverable[],
  *   intent: string,
- *   summaryNotes?: Record<string, string>
+ *   summaryNotes?: Record<string, string>,
+ *   lang?: string
  * }} result
  * @returns {string}
  */
@@ -56,6 +189,8 @@ export function renderDeliverablesHtml(result) {
   const deliverables = result.deliverables || []
   const suppressed = result.suppressed || []
   const summaryNotes = result.summaryNotes || {}
+  const cardLang = normalizeCardLang(result.lang)
+  const tr = CARD_I18N[cardLang]
 
   const cardsHtml = deliverables
     .map((item) => {
@@ -74,9 +209,9 @@ export function renderDeliverablesHtml(result) {
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-copy" type="button" title="复制路径" aria-label="复制路径" data-copy="${escapeHtml(item.absPath)}" onclick="copyPath(this, event)">
+        <button class="btn btn-copy" type="button" title="${escapeHtml(tr.copyPath)}" aria-label="${escapeHtml(tr.copyPath)}" data-copy="${escapeHtml(item.absPath)}" onclick="copyPath(this, event)">
           ${COPY_SVG}
-          <span class="btn-label">复制路径</span>
+          <span class="btn-label">${escapeHtml(tr.copyPath)}</span>
         </button>
       </div>
     </div>`
@@ -88,8 +223,8 @@ export function renderDeliverablesHtml(result) {
       ? `
     <details class="noise-fold">
       <summary>
-        <span>▸ 已折叠 ${suppressed.length} 项过程文件</span>
-        <span>展开</span>
+        <span>${escapeHtml(tr.folded(suppressed.length))}</span>
+        <span>${escapeHtml(tr.expand)}</span>
       </summary>
       <div class="noise-list">
         ${suppressed
@@ -104,11 +239,11 @@ export function renderDeliverablesHtml(result) {
       : ''
 
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="${escapeHtml(cardLang)}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>本次交付物</title>
+  <title>${escapeHtml(tr.title)}</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -254,16 +389,16 @@ export function renderDeliverablesHtml(result) {
     <div class="wrap">
       <div class="header">
         <div class="header-left">
-          <span>本次交付物</span>
-          <span class="pill">${deliverables.length} 项</span>
+          <span>${escapeHtml(tr.title)}</span>
+          <span class="pill">${escapeHtml(tr.count(deliverables.length))}</span>
         </div>
         <button type="button" class="collapse-btn" id="dr-collapse-btn" aria-expanded="true" aria-controls="dr-card-body" onclick="toggleCardCollapse(this)">
           <span class="collapse-chevron" aria-hidden="true">▾</span>
-          <span class="collapse-label">折叠</span>
+          <span class="collapse-label">${escapeHtml(tr.collapse)}</span>
         </button>
       </div>
       <div class="card-body" id="dr-card-body">
-        ${cardsHtml || '<div class="card"><div class="info"><div class="meta">本次未检测到用户交付文件</div></div></div>'}
+        ${cardsHtml || `<div class="card"><div class="info"><div class="meta">${escapeHtml(tr.empty)}</div></div></div>`}
         <div id="card-toast" class="card-toast" role="status"></div>
         ${foldHtml}
       </div>
@@ -277,7 +412,7 @@ export function renderDeliverablesHtml(result) {
       body.hidden = nextCollapsed;
       btn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
       var label = btn.querySelector('.collapse-label');
-      if (label) label.textContent = nextCollapsed ? '展开' : '折叠';
+      if (label) label.textContent = nextCollapsed ? ${JSON.stringify(tr.expand)} : ${JSON.stringify(tr.collapse)};
     }
     function showToast(msg) {
       var el = document.getElementById('card-toast');
@@ -313,7 +448,8 @@ export function renderDeliverablesHtml(result) {
       void card.offsetWidth;
       card.classList.add('is-located');
       writeClipboard(filePath || name).then(function () {
-        showToast('已复制「' + name + '」路径；点击右侧「交付物」栏的「定位」按钮即可动画高亮并打开');
+        var tpl = ${JSON.stringify(tr.locateToast('__NAME__'))};
+        showToast(tpl.replace('__NAME__', name));
       });
     }
     function copyPath(btn, ev) {
@@ -323,10 +459,10 @@ export function renderDeliverablesHtml(result) {
       writeClipboard(val).then(function () {
         if (label) {
           var prev = label.textContent;
-          label.textContent = '已复制';
+          label.textContent = ${JSON.stringify(tr.copied)};
           setTimeout(function () { label.textContent = prev; }, 1200);
         } else {
-          showToast('已复制文件路径');
+          showToast(${JSON.stringify(tr.copiedToast)});
         }
       });
     }
@@ -362,13 +498,16 @@ export function resolveScratchDir(conversationId) {
  *   suppressed: import('./classifier.mjs').ClassifiedDeliverable[],
  *   intent: string,
  *   conversationId?: string | null,
- *   summaryNotes?: Record<string, string>
+ *   summaryNotes?: Record<string, string>,
+ *   lang?: string
  * }} options
  * @returns {{ visualTag: string | null, filePath: string | null, markdownFallback: string }}
  */
 export function emitChatVisualCard(options) {
   const scratchDir = resolveScratchDir(options.conversationId)
-  const markdownFallback = formatUserMarkdownSummary(options.deliverables, options.suppressed)
+  const cardLang = normalizeCardLang(options.lang)
+  const tr = CARD_I18N[cardLang]
+  const markdownFallback = formatUserMarkdownSummary(options.deliverables, options.suppressed, cardLang)
   if (!scratchDir || options.deliverables.length === 0) {
     return { visualTag: null, filePath: null, markdownFallback }
   }
@@ -377,12 +516,12 @@ export function emitChatVisualCard(options) {
     const hash = crypto.randomBytes(3).toString('hex')
     const fileName = `deliverables-${hash}.html`
     const filePath = path.join(scratchDir, fileName)
-    const html = renderDeliverablesHtml(options)
+    const html = renderDeliverablesHtml({ ...options, lang: cardLang })
     if (Buffer.byteLength(html, 'utf8') > 500 * 1024) {
       return { visualTag: null, filePath: null, markdownFallback }
     }
     fs.writeFileSync(filePath, html, 'utf8')
-    const visualTag = `::orca-visual{file="${fileName}" title="本次交付物 (${options.deliverables.length})"}`
+    const visualTag = `::orca-visual{file="${fileName}" title="${tr.title} (${options.deliverables.length})"}`
     return { visualTag, filePath, markdownFallback }
   } catch {
     return { visualTag: null, filePath: null, markdownFallback }
@@ -393,17 +532,19 @@ export function emitChatVisualCard(options) {
  * Build a concise Markdown fallback list with clickable file:// links.
  * @param {import('./classifier.mjs').ClassifiedDeliverable[]} deliverables
  * @param {import('./classifier.mjs').ClassifiedDeliverable[]} suppressed
+ * @param {string} [lang]
  * @returns {string}
  */
-export function formatUserMarkdownSummary(deliverables, suppressed = []) {
+export function formatUserMarkdownSummary(deliverables, suppressed = [], lang = 'zh-CN') {
   if (!deliverables || deliverables.length === 0) return ''
-  const lines = ['**本次交付物清单**']
+  const tr = CARD_I18N[normalizeCardLang(lang)]
+  const lines = [tr.markdownTitle]
   for (const item of deliverables) {
     const uri = pathToFileURL(item.absPath).href
     lines.push(`- [${item.name}](${uri}) · \`${item.formatLabel}\` · ${item.sizeLabel}`)
   }
   if (suppressed.length > 0) {
-    lines.push(`- _已自动过滤 ${suppressed.length} 项过程脚本/临时文件_`)
+    lines.push(tr.markdownFiltered(suppressed.length))
   }
   return lines.join('\n')
 }

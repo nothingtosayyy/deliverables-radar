@@ -2,7 +2,16 @@ import type { ClassifiedDeliverable, IntentKind } from './core/classifier.mjs'
 
 export type OpenMode = 'auto' | 'orca' | 'system' | 'reveal'
 export type FilenameClickMode = 'system' | 'orca'
-export type PluginLanguage = 'auto' | 'zh-CN' | 'en'
+export type PluginLanguage =
+  | 'auto'
+  | 'zh-CN'
+  | 'zh-TW'
+  | 'en'
+  | 'ja'
+  | 'ko'
+  | 'fr'
+  | 'de'
+  | 'es'
 
 export interface DeliverableViewItem extends ClassifiedDeliverable {
   iconKey: string

@@ -161,11 +161,111 @@ function normalizeAgentEnabledMap(raw: unknown): Record<string, boolean> {
   return out
 }
 
+const SUPPORTED_LANGUAGES = new Set([
+  'zh-CN',
+  'zh-TW',
+  'en',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'es'
+])
+
+const STATUS_BAR_I18N: Record<
+  string,
+  {
+    label: string
+    offLabel: string
+    offTip: (name: string) => string
+    emptyTip: string
+    curWord: string
+    histWord: string
+  }
+> = {
+  'zh-CN': {
+    label: '交付物',
+    offLabel: '交付物 (已关闭)',
+    offTip: (name) => `已为 ${name} 关闭交付物雷达`,
+    emptyTip: '交付物 — 暂无交付物',
+    curWord: '当前',
+    histWord: '历史'
+  },
+  'zh-TW': {
+    label: '交付物',
+    offLabel: '交付物 (已關閉)',
+    offTip: (name) => `已為 ${name} 關閉交付物雷達`,
+    emptyTip: '交付物 — 尚無交付物',
+    curWord: '目前',
+    histWord: '歷史'
+  },
+  en: {
+    label: 'Deliverables',
+    offLabel: 'Deliverables (Off)',
+    offTip: (name) => `Deliverables Radar is turned off for ${name}`,
+    emptyTip: 'Deliverables — No deliverables yet',
+    curWord: 'current',
+    histWord: 'history'
+  },
+  ja: {
+    label: '成果物',
+    offLabel: '成果物 (オフ)',
+    offTip: (name) => `${name} の成果物レーダーは無効です`,
+    emptyTip: '成果物 — まだありません',
+    curWord: '現在',
+    histWord: '履歴'
+  },
+  ko: {
+    label: '산출물',
+    offLabel: '산출물 (꺼짐)',
+    offTip: (name) => `${name}에 대해 Deliverables Radar가 꺼져 있습니다`,
+    emptyTip: '산출물 — 아직 없음',
+    curWord: '현재',
+    histWord: '기록'
+  },
+  fr: {
+    label: 'Livrables',
+    offLabel: 'Livrables (Désactivé)',
+    offTip: (name) => `Deliverables Radar est désactivé pour ${name}`,
+    emptyTip: 'Livrables — Aucun livrable',
+    curWord: 'actuel',
+    histWord: 'historique'
+  },
+  de: {
+    label: 'Ergebnisse',
+    offLabel: 'Ergebnisse (Aus)',
+    offTip: (name) => `Deliverables Radar ist für ${name} deaktiviert`,
+    emptyTip: 'Ergebnisse — Noch keine vorhanden',
+    curWord: 'aktuell',
+    histWord: 'Verlauf'
+  },
+  es: {
+    label: 'Entregables',
+    offLabel: 'Entregables (Apagado)',
+    offTip: (name) => `Deliverables Radar está desactivado para ${name}`,
+    emptyTip: 'Entregables — Sin elementos aún',
+    curWord: 'actual',
+    histWord: 'historial'
+  }
+}
+
+function resolveWorkerLang(lang: PluginLanguage): string {
+  if (lang !== 'auto' && SUPPORTED_LANGUAGES.has(lang)) return lang
+  const sys = String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || 'zh-CN')
+  if (/^zh[-_](?:hant|tw|hk|mo)/i.test(sys)) return 'zh-TW'
+  if (/^zh/i.test(sys)) return 'zh-CN'
+  if (/^ja/i.test(sys)) return 'ja'
+  if (/^ko/i.test(sys)) return 'ko'
+  if (/^fr/i.test(sys)) return 'fr'
+  if (/^de/i.test(sys)) return 'de'
+  if (/^es/i.test(sys)) return 'es'
+  return 'en'
+}
+
 function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
   const maxCards = Number(raw.maxCards)
   const rawLang = String(raw.language || 'auto')
-  const language: PluginLanguage =
-    rawLang === 'zh-CN' || rawLang === 'en' ? rawLang : 'auto'
+  const language: PluginLanguage = SUPPORTED_LANGUAGES.has(rawLang) ? (rawLang as PluginLanguage) : 'auto'
   const filenameClickMode: FilenameClickMode =
     raw.filenameClickMode === 'orca' ? 'orca' : 'system'
   const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''
@@ -729,29 +829,25 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!orca.host.has('statusBar.update')) return
     const curCount = snapshot.deliverables.length
     const totalCount = curCount + snapshot.historyDeliverables.length
-    const isEn = snapshot.settings.language === 'en'
+    const st = STATUS_BAR_I18N[resolveWorkerLang(snapshot.settings.language)] || STATUS_BAR_I18N.en
     try {
       if (snapshot.disabledAgent) {
         await orca.host.call('statusBar.update', {
           id: STATUS_ITEM_ID,
-          text: isEn ? 'Deliverables (Off)' : '交付物 (已关闭)',
+          text: st.offLabel,
           tone: 'neutral',
-          tooltip: isEn
-            ? `Deliverables Radar is turned off for ${snapshot.disabledAgent.label}`
-            : `已为 ${snapshot.disabledAgent.label} 关闭交付物雷达`
+          tooltip: st.offTip(snapshot.disabledAgent.label)
         })
         return
       }
       await orca.host.call('statusBar.update', {
         id: STATUS_ITEM_ID,
-        text: totalCount > 0 ? (isEn ? `Deliverables ${totalCount}` : `交付物 ${totalCount}`) : isEn ? 'Deliverables' : '交付物',
+        text: totalCount > 0 ? `${st.label} ${totalCount}` : st.label,
         tone: curCount > 0 ? 'accent' : 'neutral',
         tooltip:
           totalCount > 0
-            ? `${snapshot.workspaceName}: ${curCount} ${isEn ? 'current' : '当前'} / ${snapshot.historyDeliverables.length} ${isEn ? 'history' : '历史'}`
-            : isEn
-              ? 'Deliverables — No deliverables yet'
-              : '交付物 — 暂无交付物'
+            ? `${snapshot.workspaceName}: ${curCount} ${st.curWord} / ${snapshot.historyDeliverables.length} ${st.histWord}`
+            : st.emptyTip
       })
     } catch {
       // ignore if host lacks statusBar.update
@@ -866,6 +962,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (val !== undefined) {
         await orca.settings.set(key, val as import('orca/worker').JsonValue)
       }
+    }
+    if (typeof input?.language === 'string') {
+      writeGlobalPrefs({ language: input.language }, os.homedir())
     }
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     orca.panels.post('deliverables.updated', snap)

@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
@@ -16,15 +16,27 @@
   },
   "screenshots": [
     {
-      "path": "assets/screenshot-dark.png",
-      "alt": "Deliverables Radar in dark mode with inline chat deliverable cards and the right sidebar panel",
-      "caption": "Inline chat cards and Deliverables sidebar (Dark)",
+      "path": "assets/screenshot-doc-zh.png",
+      "alt": "Deliverables Radar in Chinese Light Mode showing document workflow deliverables in both chat card and sidebar",
+      "caption": "Document workflow: inline turn card & sidebar (ZH, Light)",
+      "theme": "light"
+    },
+    {
+      "path": "assets/screenshot-code-zh.png",
+      "alt": "Deliverables Radar in Chinese Dark Mode showing TypeScript CLI, API docs, and HTML coverage report",
+      "caption": "Code workflow: CLI & test report tracking (ZH, Dark)",
       "theme": "dark"
     },
     {
-      "path": "assets/screenshot-light.png",
-      "alt": "Deliverables Radar in light mode with inline chat deliverable cards and the right sidebar panel",
-      "caption": "Inline chat cards and Deliverables sidebar (Light)",
+      "path": "assets/screenshot-doc-en.png",
+      "alt": "Deliverables Radar in English Dark Mode showing Q4 specification DOCX, architecture HTML, and 2x PNG",
+      "caption": "Document workflow: inline turn card & sidebar (EN, Dark)",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-code-en.png",
+      "alt": "Deliverables Radar in English Light Mode showing TypeScript CLI, API reference, and HTML coverage report",
+      "caption": "Code workflow: CLI & test report tracking (EN, Light)",
       "theme": "light"
     }
   ],
@@ -125,12 +137,24 @@
         "enum": [
           "auto",
           "zh-CN",
-          "en"
+          "zh-TW",
+          "en",
+          "ja",
+          "ko",
+          "fr",
+          "de",
+          "es"
         ],
         "enumLabels": [
           "跟随 Orca",
           "简体中文",
-          "English"
+          "繁體中文",
+          "English",
+          "日本語",
+          "한국어",
+          "Français",
+          "Deutsch",
+          "Español"
         ]
       },
       {

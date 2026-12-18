@@ -6,11 +6,11 @@ import readline from 'node:readline'
 import { classifyAndRankDeliverables } from '../core/classifier.mjs'
 import { collectCandidateFiles } from '../core/collector.mjs'
 import { emitChatVisualCard } from '../core/card-html.mjs'
-import { getDeliverablesIndexDir } from '../core/hook-installer.mjs'
+import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer.mjs'
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.40'
+  version: '0.1.41'
 }
 
 const TOOLS = [
@@ -75,12 +75,14 @@ function handleSummarize(args = {}) {
   const primaryAndSupporting = args.includeProcess ? ranked.items : ranked.deliverables
   const suppressed = args.includeProcess ? [] : ranked.suppressed
 
+  const prefs = readGlobalPrefs(os.homedir())
   const visual = emitChatVisualCard({
     deliverables: primaryAndSupporting,
     suppressed,
     intent: ranked.intent,
     conversationId: collected.conversationId,
-    summaryNotes: args.summaryNotes && typeof args.summaryNotes === 'object' ? args.summaryNotes : {}
+    summaryNotes: args.summaryNotes && typeof args.summaryNotes === 'object' ? args.summaryNotes : {},
+    lang: prefs.language
   })
 
   writeIndexSnapshot(workspacePath, {

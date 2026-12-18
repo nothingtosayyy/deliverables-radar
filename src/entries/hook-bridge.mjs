@@ -146,7 +146,8 @@ async function main() {
           deliverables: primaries,
           suppressed,
           intent: ranked.intent,
-          conversationId: input.conversationId || collected.conversationId
+          conversationId: input.conversationId || collected.conversationId,
+          lang: prefs.language
         })
         if (visual.visualTag) {
           try {

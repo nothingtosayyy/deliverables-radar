@@ -1,41 +1,49 @@
 # Deliverables Radar
 
-<p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片" />
-</p>
+**中文** | [English](./README.en.md)
 
-<p align="center">
-  <a href="https://github.com/nothingtosayyy/deliverables-radar"><img src="https://img.shields.io/badge/version-0.1.40-2563eb?style=flat-square" alt="version 0.1.40" /></a>
-  <a href="https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
-  <img src="https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square" alt="Requires Orca 1.4.276 or newer" />
-  <img src="https://img.shields.io/badge/tests-39%20passed-16a34a?style=flat-square" alt="tests 39 passed" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT license" /></a>
-</p>
+![Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片](./assets/readme/hero.svg)
 
-**Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、网页和图片整理出来，收进右侧「交付物」面板，并在对话末尾生成可点击的交付物卡片。过程脚本、临时文件和源码模块默认折叠，不再淹没真正的成果。
+[![version 0.1.41](https://img.shields.io/badge/version-0.1.41-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 40 passed](https://img.shields.io/badge/tests-40%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
-## 它解决什么问题
+**Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、代码与可视化成果整理出来，收进右侧「交付物」面板，并在支持 Orca Chat 模式的对话末尾生成可点击的交付物卡片。过程脚本、构建模板与临时文件默认折叠，不再淹没真正的成果。
 
-- **当前 / 最近轮次交付物**：按会话记录里的真实轮次分组，而不是按修改时间猜测。当前轮次没有产物时，自动切换为「最近轮次交付物」。
-- **历史交付物**：其余轮次的交付物始终保留在「历史交付物」分组中，默认折叠，不互相覆盖。
-- **过滤噪声**：自动隐藏或折叠 `build_v14.py`、`*.tpl.html`、`~$*.docx`、内部源码模块等过程文件；需要时可在设置中关闭「过滤过程交付物」。
-- **删除不丢条目**：当前 / 最近轮次的交付物被删除后，仍保留卡片并将文件名划线、卡片置灰；聊天卡片同样保留并置灰。
-- **无感刷新**：自动更新只原位更新数据，不切换标签、不展开分组、不闪烁、不滚动。
-- **文件操作**：点击文件名按设置用默认应用或 Orca 打开；支持「打开文件夹」「复制路径」「定位」高亮，文件图标直接取自本机 Orca 文件主题。
-- **100% 本地运行**：不发起额外网络请求，不调用额外模型，不创建子代理。
+## 核心能力
 
-## 界面预览
+- **按真实轮次分组**：依据会话记录中的真实轮次展示「当前轮次交付物」，当前轮次尚未产出时自动展示「最近轮次交付物」，避免按文件修改时间误判。
+- **历史不丢失**：过往轮次的产物始终保留在「历史交付物」折叠分组中，不互相覆盖。
+- **过程噪声过滤**：自动识别并折叠 `scripts/` 辅助脚本、`build_*.py`、`*.tpl.html`、`~$*.docx` 等过程文件；需要时可在设置中关闭「过滤过程交付物」查看全部。
+- **删除保留状态**：当前或最近轮次交付物被删除后仍保留条目，并将文件名划线、卡片置灰提示。
+- **多语言界面支持**：支持跟随 Orca，以及**简体中文**、**繁體中文**、**English**、**日本語**、**한국어**、**Français**、**Deutsch**、**Español** 共 8 种语言（同步面板、状态栏与对话末尾卡片）。
+- **100% 本地运行**：不发起额外网络请求，不调用额外模型，不上传对话或工作区文件。
 
-<p align="center">
-  <img src="./assets/screenshot-dark.png" width="100%" alt="Deliverables Radar 深色模式：左侧聊天内容与右侧交付物侧栏面板" />
-</p>
+## 真实场景预览
 
-<details>
-<summary>查看浅色模式截图</summary>
-<p align="center">
-  <img src="./assets/screenshot-light.png" width="100%" alt="Deliverables Radar 浅色模式截图" />
-</p>
-</details>
+以下 4 张截图均基于当前版本的真实插件面板、Astryx 组件库、Orca 主题文件图标与 `::orca-visual` 对话尾卡片渲染，涵盖**文档交付**与**代码开发**两类典型工作流及中/英、深/浅主题：
+
+### 1. 中文 · 文档交付场景（浅色模式）
+
+导出正式 DOCX 报告、交互式架构预览 HTML 与高清导图时，自动突出主交付物并将 `build_spec_v14.py`、模板 HTML 与旧版草稿折叠进过程文件：
+
+![中文文档交付场景截图（浅色模式）：左侧 Orca Chat 回复末尾交付物卡片与右侧交付物侧栏](./assets/screenshot-doc-zh.png)
+
+### 2. 中文 · 代码开发场景（深色模式）
+
+实现 TypeScript CLI 脚本、API 接口文档与交互式测试覆盖率报告时，聚焦真实工程产物并自动过滤 `scripts/` 下的打包与测试夹具辅助脚本：
+
+![中文代码开发场景截图（深色模式）：左侧 Chat 尾卡片与右侧交付物面板展示代码与报告成果](./assets/screenshot-code-zh.png)
+
+### 3. English · Document Workflow（Dark Mode）
+
+英文界面下的文档与可视化交付场景，右侧栏、状态栏与 Chat 末尾卡片均自动切换为英文文案并保留过程文件折叠：
+
+![English Document Workflow screenshot in Dark Mode showing inline deliverables card and sidebar](./assets/screenshot-doc-en.png)
+
+### 4. English · Code Workflow（Light Mode）
+
+英文界面下的代码开发交付场景，清晰归集 CLI 入口、API 文档与覆盖率报告，将构建脚本归入 `Other Files`：
+
+![English Code Workflow screenshot in Light Mode showing TypeScript CLI, API docs, and coverage report](./assets/screenshot-code-en.png)
 
 ## 支持的 Agent
 
@@ -51,14 +59,12 @@ Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧�
 
 ## 工作原理
 
-<p align="center">
-  <img src="./assets/readme/workflow.svg" width="100%" alt="工作流程：会话来源 → 真实轮次分组 → 右侧栏与聊天卡片" />
-</p>
+![工作流程：会话来源 → 真实轮次分组 → 右侧栏与聊天卡片](./assets/readme/workflow.svg)
 
-1. **发现会话**：按 agent 目录查找本地 transcript（含 Claude JSONL、Codex rollout/zstd、Gemini 聊天 JSON、OpenCode SQLite、Pi JSONL、Copilot/DSH 事件流等），并过滤 hook 注入的合成消息与 sidechain 子代理消息。
+1. **发现会话**：按 Agent 目录查找本地 transcript（含 Claude JSONL、Codex rollout/zstd、OpenCode SQLite、Pi JSONL、Copilot 事件流、Qoder JSONL 等），并过滤 hook 注入的合成消息与 sidechain 子代理消息。
 2. **按轮次分组**：把工具写入、命令产出和轮次时间窗内生成的文件归属到对应轮次，取最近一个真正产出主交付物的轮次作为当前 / 最近轮次，其余进入历史交付物。
 3. **分类与排序**：按意图（报告 / 表格 / 视觉 / 代码）和相关性排序主交付物，过滤过程噪声。
-4. **双端呈现**：通过 worker 推送到右侧栏面板与状态栏；Hook 或 MCP 工具 `deliverables_summarize` 在回复末尾生成 `::orca-visual` 卡片。
+4. **双端呈现**：通过 worker 推送到右侧栏面板与状态栏；Hook 或 MCP 工具 `deliverables_summarize` 在支持 Chat 模式的回复末尾生成 `::orca-visual` 卡片。
 
 ## 安装与使用
 
@@ -68,18 +74,18 @@ cd deliverables-radar
 orca plugin dev load .
 ```
 
-也可以直接让 Orca 从仓库安装：
+也可以直接从 Orca 社区插件目录或仓库安装：
 
 ```bash
 orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 ```
 
-首次使用后，在 Orca 右侧栏打开「交付物」面板（或点击状态栏「交付物」/ 命令「打开交付物面板」）：
+首次使用后，在 Orca 右侧栏打开「交付物」面板（或点击状态栏「交付物」/ 运行命令「打开交付物面板」）：
 
-- 在「设置」→「Agent 支持」中通过每个 Agent 的唯一总开关启用对应工具，开启后提供右侧栏交付物归集，并为支持 Orca Chat 模式的工具安全写入 hook / MCP / 规则配置（写前保留 `*.bak-deliverables` 备份）。
+- 在「设置 → Agent 支持」中通过每个 Agent 的唯一总开关启用对应工具，开启后提供右侧栏交付物归集，并为支持 Orca Chat 模式的工具安全写入 hook / MCP / 规则配置（写前保留 `*.bak-deliverables` 备份）。
+- 在「设置 → 语言」中可选择 `跟随 Orca` 或指定 8 种显示语言之一。
 - 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
-- 默认开启「过滤过程交付物」；关闭后可查看代码模块、辅助图片与过程脚本。
-- 面板底部「关于」可查看作者、版本与支持范围。
+- 默认开启「过滤过程交付物」；关闭后可查看辅助脚本、模板文件与旧版本文件。
 
 内置命令：
 
@@ -100,12 +106,12 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
   - 以上读取是因为 Orca 目前没有公开 Host API 暴露“当前激活标签/会话”；一旦 Orca 提供公开 Host API，将迁移到该 API 并移除直接数据库读取。
 - 本地读取各 Agent 的会话记录（transcript）用于分析轮次；不会读取或上传账号凭据、密钥或认证文件。
 - 不会发起额外网络请求，不会创建自定义 agent 或子代理。
-- 本地索引与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。
-- 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `system` / `reveal` 模式同样执行该限制）。
+- 本地索引、prefs 语言偏好与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。
+- 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `orca` / `system` / `reveal` 模式均执行该限制）。
 
 ### Agent 总开关与本地配置写入范围
 
-在「设置」→「Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 10 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
+在「设置 → Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 10 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
@@ -140,14 +146,14 @@ node scripts/check-repo.mjs
 
 ```text
 src/entries/   运行入口（worker、MCP server、hook bridge）
-src/panel/     右侧栏面板 UI 与 HTML
+src/panel/     右侧栏面板 UI、多语言字典（i18n.ts）与 HTML
 src/shared/    面板与 worker 共享协议
 src/core/      分类、会话解析、卡片生成、Agent 适配与集成写入
 src/vendor/    随包打包的 Astryx / Citation 组件
 tests/         单元与回归测试
 scripts/       探测与仓库检查脚本
 docs/          更新记录
-assets/        图标、截图与 README 视觉素材
+assets/        图标、封面与 4 张中英文典型场景截图
 ```
 
 ## 参与贡献

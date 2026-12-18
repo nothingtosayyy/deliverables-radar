@@ -5,6 +5,7 @@ import { assert, test } from 'orca/testing'
 import { collectDeliverableTurnGroups, findMatchingTranscript } from '../src/core/collector.mjs'
 import { classifyAndRankDeliverables } from '../src/core/classifier.mjs'
 import { renderDeliverablesHtml } from '../src/core/card-html.mjs'
+import { I18N, SUPPORTED_EXPLICIT_LANGUAGES, normalizePluginLanguage, resolveLang } from '../src/panel/i18n'
 
 function writeQoderSession(dir, id, cwd, lines) {
   fs.mkdirSync(dir, { recursive: true })
@@ -142,4 +143,49 @@ test('chat card includes a whole-card collapse button', () => {
   assert.ok(html.includes('id="dr-card-body"'))
   assert.ok(html.includes('toggleCardCollapse'))
   assert.ok(html.includes('折叠'))
+})
+
+test('i18n covers all 8 explicit languages consistently and chat card localizes', () => {
+  assert.deepEqual([...SUPPORTED_EXPLICIT_LANGUAGES], ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es'])
+  const baseKeys = Object.keys(I18N['zh-CN']).sort()
+  const baseRoleKeys = Object.keys(I18N['zh-CN'].roleMap).sort()
+  for (const code of SUPPORTED_EXPLICIT_LANGUAGES) {
+    assert.deepEqual(Object.keys(I18N[code]).sort(), baseKeys, `missing top-level keys in ${code}`)
+    assert.deepEqual(Object.keys(I18N[code].roleMap).sort(), baseRoleKeys, `missing roleMap keys in ${code}`)
+  }
+  assert.equal(resolveLang('auto', 'zh-Hant-TW'), 'zh-TW')
+  assert.equal(resolveLang('auto', 'ja-JP'), 'ja')
+  assert.equal(resolveLang('auto', 'ko-KR'), 'ko')
+  assert.equal(resolveLang('auto', 'fr-FR'), 'fr')
+  assert.equal(resolveLang('auto', 'de-DE'), 'de')
+  assert.equal(resolveLang('auto', 'es-419'), 'es')
+  assert.equal(resolveLang('auto', 'en-US'), 'en')
+  assert.equal(normalizePluginLanguage('ja'), 'ja')
+  assert.equal(normalizePluginLanguage('unknown'), 'auto')
+
+  const sample = [
+    {
+      absPath: '/ws/spec.docx',
+      relPath: 'spec.docx',
+      name: 'spec.docx',
+      ext: '.docx',
+      formatLabel: 'DOCX',
+      sizeBytes: 2048,
+      sizeLabel: '2.0 KB',
+      mtimeMs: 1,
+      tier: 'primary',
+      roleKey: 'doc',
+      roleLabel: '文档',
+      score: 60,
+      summary: 'DOCX · 2.0 KB',
+      reason: '文档'
+    }
+  ]
+  const enHtml = renderDeliverablesHtml({ deliverables: sample, suppressed: [], intent: 'doc_report', lang: 'en' })
+  assert.ok(enHtml.includes('<html lang="en">'))
+  assert.ok(enHtml.includes('Copy Path'))
+  assert.ok(enHtml.includes('Collapse'))
+  const jaHtml = renderDeliverablesHtml({ deliverables: sample, suppressed: [], intent: 'doc_report', lang: 'ja' })
+  assert.ok(jaHtml.includes('今回の成果物'))
+  assert.ok(jaHtml.includes('パスをコピー'))
 })
