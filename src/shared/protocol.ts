@@ -2,6 +2,7 @@ import type { ClassifiedDeliverable, IntentKind } from './core/classifier.mjs'
 
 export type OpenMode = 'auto' | 'orca' | 'system' | 'reveal'
 export type FilenameClickMode = 'system' | 'orca'
+export type PluginThemeMode = 'auto' | 'light' | 'dark'
 export type PluginLanguage =
   | 'auto'
   | 'zh-CN'
@@ -39,6 +40,7 @@ export interface DisabledAgentInfo {
 export interface PanelSettingsState {
   filterProcessDeliverables: boolean
   language: PluginLanguage
+  themeMode?: PluginThemeMode
   filenameClickMode: FilenameClickMode
 }
 

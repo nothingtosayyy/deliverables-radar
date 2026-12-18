@@ -170,7 +170,8 @@ async function main() {
     suppressed,
     intent: ranked.intent,
     conversationId: sessionId || collected.conversationId,
-    lang: prefs.language
+    lang: prefs.language,
+    themeMode: prefs.themeMode
   })
 
   const instruction = visual.visualTag

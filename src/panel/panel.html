@@ -27,6 +27,32 @@
       container-type: inline-size;
       background: var(--orca-background, transparent);
     }
+    .dr-shell[data-dr-theme="light"] {
+      color-scheme: light;
+      --orca-background: #ffffff;
+      --orca-foreground: #0f172a;
+      --orca-border: #e5e7eb;
+      --orca-muted: #f1f5f9;
+      --orca-muted-foreground: #64748b;
+      --orca-card: #ffffff;
+      --orca-primary: #2563eb;
+      --color-surface-canvas: #ffffff;
+      background: var(--orca-background);
+      color: var(--orca-foreground);
+    }
+    .dr-shell[data-dr-theme="dark"] {
+      color-scheme: dark;
+      --orca-background: #16181d;
+      --orca-foreground: #e5e7eb;
+      --orca-border: #2a2f3a;
+      --orca-muted: #222630;
+      --orca-muted-foreground: #9ca3af;
+      --orca-card: #1d2028;
+      --orca-primary: #3b82f6;
+      --color-surface-canvas: #16181d;
+      background: var(--orca-background);
+      color: var(--orca-foreground);
+    }
     .dr-header {
       padding: 12px 14px 6px;
       flex-shrink: 0;

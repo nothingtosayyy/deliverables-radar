@@ -147,7 +147,8 @@ async function main() {
           suppressed,
           intent: ranked.intent,
           conversationId: input.conversationId || collected.conversationId,
-          lang: prefs.language
+          lang: prefs.language,
+          themeMode: prefs.themeMode
         })
         if (visual.visualTag) {
           try {

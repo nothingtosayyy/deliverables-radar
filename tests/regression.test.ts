@@ -181,11 +181,12 @@ test('i18n covers all 8 explicit languages consistently and chat card localizes'
       reason: '文档'
     }
   ]
-  const enHtml = renderDeliverablesHtml({ deliverables: sample, suppressed: [], intent: 'doc_report', lang: 'en' })
-  assert.ok(enHtml.includes('<html lang="en">'))
+  const enHtml = renderDeliverablesHtml({ deliverables: sample, suppressed: [], intent: 'doc_report', lang: 'en', themeMode: 'dark' })
+  assert.ok(enHtml.includes('<html lang="en" class="dark" data-dr-theme="dark">'))
   assert.ok(enHtml.includes('Copy Path'))
   assert.ok(enHtml.includes('Collapse'))
-  const jaHtml = renderDeliverablesHtml({ deliverables: sample, suppressed: [], intent: 'doc_report', lang: 'ja' })
+  const jaHtml = renderDeliverablesHtml({ deliverables: sample, suppressed: [], intent: 'doc_report', lang: 'ja', themeMode: 'light' })
+  assert.ok(jaHtml.includes('<html lang="ja" data-dr-theme="light">'))
   assert.ok(jaHtml.includes('今回の成果物'))
   assert.ok(jaHtml.includes('パスをコピー'))
 })

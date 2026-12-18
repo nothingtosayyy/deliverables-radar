@@ -181,7 +181,8 @@ function normalizeCardLang(raw) {
  *   suppressed: import('./classifier.mjs').ClassifiedDeliverable[],
  *   intent: string,
  *   summaryNotes?: Record<string, string>,
- *   lang?: string
+ *   lang?: string,
+ *   themeMode?: 'auto' | 'light' | 'dark'
  * }} result
  * @returns {string}
  */
@@ -191,6 +192,7 @@ export function renderDeliverablesHtml(result) {
   const summaryNotes = result.summaryNotes || {}
   const cardLang = normalizeCardLang(result.lang)
   const tr = CARD_I18N[cardLang]
+  const themeMode = result.themeMode === 'light' || result.themeMode === 'dark' ? result.themeMode : 'auto'
 
   const cardsHtml = deliverables
     .map((item) => {
@@ -238,8 +240,11 @@ export function renderDeliverablesHtml(result) {
     </details>`
       : ''
 
+  const htmlClass = themeMode === 'dark' ? ' class="dark"' : ''
+  const htmlDataTheme = themeMode === 'auto' ? '' : ` data-dr-theme="${themeMode}"`
+
   return `<!doctype html>
-<html lang="${escapeHtml(cardLang)}">
+<html lang="${escapeHtml(cardLang)}"${htmlClass}${htmlDataTheme}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -266,6 +271,32 @@ export function renderDeliverablesHtml(result) {
     html.dark .float-shell {
       background: color-mix(in srgb, var(--card, #1c1c1e) 96%, #111827);
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+    }
+    html[data-dr-theme="light"] {
+      color-scheme: light;
+      --card: #ffffff;
+      --background: #ffffff;
+      --foreground: #171717;
+      --card-foreground: #171717;
+      --muted: #f4f4f5;
+      --muted-foreground: #6b7280;
+      --border: #e5e7eb;
+      --accent: #f4f4f5;
+      --accent-foreground: #171717;
+      --primary: #2563eb;
+    }
+    html[data-dr-theme="dark"] {
+      color-scheme: dark;
+      --card: #161b22;
+      --background: #161b22;
+      --foreground: #e6edf3;
+      --card-foreground: #e6edf3;
+      --muted: #1c2430;
+      --muted-foreground: #8b949e;
+      --border: #262c36;
+      --accent: #21262d;
+      --accent-foreground: #e6edf3;
+      --primary: #3b82f6;
     }
     .wrap { display: flex; flex-direction: column; gap: 9px; }
     .header {
@@ -499,7 +530,8 @@ export function resolveScratchDir(conversationId) {
  *   intent: string,
  *   conversationId?: string | null,
  *   summaryNotes?: Record<string, string>,
- *   lang?: string
+ *   lang?: string,
+ *   themeMode?: 'auto' | 'light' | 'dark'
  * }} options
  * @returns {{ visualTag: string | null, filePath: string | null, markdownFallback: string }}
  */

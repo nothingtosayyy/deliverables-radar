@@ -93,8 +93,14 @@ const SUPPORTED_PREF_LANGUAGES = new Set([
 
 export function readGlobalPrefs(homeDir = os.homedir()) {
   const file = getGlobalPrefsPath(homeDir)
-  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string }} */
-  const defaults = { tailCardOpenMode: 'last', lastTailOpenMode: 'system', disabledAgents: [], language: 'auto' }
+  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark' }} */
+  const defaults = {
+    tailCardOpenMode: 'last',
+    lastTailOpenMode: 'system',
+    disabledAgents: [],
+    language: 'auto',
+    themeMode: 'auto'
+  }
   if (!fs.existsSync(file)) return defaults
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -104,11 +110,13 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
       ? parsed.disabledAgents.map((id) => String(id || '')).filter(Boolean)
       : []
     const langRaw = String(parsed?.language || 'auto')
+    const themeRaw = parsed?.themeMode
     return {
       tailCardOpenMode: mode === 'system' || mode === 'orca' || mode === 'last' ? mode : 'last',
       lastTailOpenMode: last === 'orca' || last === 'system' ? last : 'system',
       disabledAgents,
-      language: SUPPORTED_PREF_LANGUAGES.has(langRaw) ? langRaw : 'auto'
+      language: SUPPORTED_PREF_LANGUAGES.has(langRaw) ? langRaw : 'auto',
+      themeMode: themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'auto'
     }
   } catch {
     return defaults
@@ -138,7 +146,11 @@ export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
     language:
       typeof patch?.language === 'string' && SUPPORTED_PREF_LANGUAGES.has(patch.language)
         ? patch.language
-        : current.language
+        : current.language,
+    themeMode:
+      patch?.themeMode === 'light' || patch?.themeMode === 'dark' || patch?.themeMode === 'auto'
+        ? patch.themeMode
+        : current.themeMode
   }
   try {
     const dir = getDeliverablesIndexDir(homeDir)

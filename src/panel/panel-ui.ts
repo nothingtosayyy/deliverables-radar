@@ -29,13 +29,14 @@ import type {
   DeliverableViewItem,
   FilenameClickMode,
   OpenMode,
-  PluginLanguage
+  PluginLanguage,
+  PluginThemeMode
 } from '../shared/protocol'
-import { I18N, buildLanguageOptions, resolveLang, type LangStrings } from './i18n'
+import { I18N, buildLanguageOptions, buildThemeOptions, resolveLang, type LangStrings } from './i18n'
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.41'
+const PLUGIN_VERSION = '0.1.42'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -199,7 +200,7 @@ function waitMs(ms: number): Promise<void> {
 
 function App() {
   const [snapshot, setSnapshot] = useState<DeliverablesSnapshot | null>(null)
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(getOrcaThemeMode)
+  const [orcaThemeMode, setOrcaThemeMode] = useState<'light' | 'dark'>(getOrcaThemeMode)
   const [activeTab, setActiveTab] = useState<string>('files')
   const [query, setQuery] = useState<string>('')
   const [guideDismissed, setGuideDismissed] = useState<boolean>(true)
@@ -260,6 +261,13 @@ function App() {
   const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
   const tRef = useRef<LangStrings>(t)
   tRef.current = t
+  const configuredThemeMode: PluginThemeMode = snapshot?.settings?.themeMode || 'auto'
+  const effectiveThemeMode: 'light' | 'dark' =
+    configuredThemeMode === 'light' || configuredThemeMode === 'dark' ? configuredThemeMode : orcaThemeMode
+  const configuredThemeRef = useRef<PluginThemeMode>(configuredThemeMode)
+  configuredThemeRef.current = configuredThemeMode
+  const effectiveThemeRef = useRef<'light' | 'dark'>(effectiveThemeMode)
+  effectiveThemeRef.current = effectiveThemeMode
   const presentIntegrationIds = useMemo(
     () => new Set(snapshot?.integration?.presentAgents || []),
     [snapshot?.integration?.presentAgents]
@@ -375,7 +383,7 @@ function App() {
         const snap = (await window.orca.plugin.request(
           'deliverables.scan',
           {
-            theme: opts.modeOverride || getOrcaThemeMode(),
+            theme: opts.modeOverride || effectiveThemeRef.current,
             forceRefresh: opts.forceRefresh === true
           },
           { timeoutMs: 12000 }
@@ -408,8 +416,10 @@ function App() {
     })
     const d2 = window.orca.on('theme', (payload) => {
       const nextMode = payload?.colorScheme === 'dark' ? 'dark' : 'light'
-      setThemeMode(nextMode)
-      void refresh({ modeOverride: nextMode })
+      setOrcaThemeMode(nextMode)
+      if (configuredThemeRef.current === 'auto') {
+        void refresh({ modeOverride: nextMode })
+      }
     })
     const d3 = window.orca.plugin.on('deliverables.sessionSwitch', (payload) => {
       const sig = (payload as { signature?: string })?.signature || ''
@@ -808,11 +818,12 @@ function App() {
 
   return h(
     Theme,
-    { theme: neutralTheme, mode: themeMode },
+    { theme: neutralTheme, mode: effectiveThemeMode },
     h(
       'div',
       {
         className: `dr-shell${isScanning ? ' dr-loading-active' : ''}${isSwitching ? ' dr-switching-active' : ''}`,
+        'data-dr-theme': configuredThemeMode === 'auto' ? undefined : effectiveThemeMode,
         ref: shellRef
       },
       h(
@@ -1184,6 +1195,30 @@ function App() {
                         )
                       : null
                   )
+                ),
+                h(
+                  'div',
+                  { className: 'dr-sec-title' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secTheme)
+                ),
+                h(
+                  Card,
+                  { variant: 'default', padding: 3 },
+                  h(Selector, {
+                    label: t.lblThemeMode,
+                    description: t.descThemeMode,
+                    value: configuredThemeMode,
+                    width: '100%',
+                    size: 'sm',
+                    options: buildThemeOptions(t),
+                    onChange: async (val: string) => {
+                      const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
+                      await window.orca.plugin.request('deliverables.updateSettings', {
+                        themeMode: nextMode
+                      })
+                      await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
+                    }
+                  })
                 ),
                 h(
                   'div',

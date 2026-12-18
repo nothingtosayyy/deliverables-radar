@@ -26,7 +26,8 @@ import type {
   FilenameClickMode,
   OpenMode,
   PanelSettingsState,
-  PluginLanguage
+  PluginLanguage,
+  PluginThemeMode
 } from '../shared/protocol'
 
 const execFileAsync = promisify(execFile)
@@ -266,6 +267,8 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
   const maxCards = Number(raw.maxCards)
   const rawLang = String(raw.language || 'auto')
   const language: PluginLanguage = SUPPORTED_LANGUAGES.has(rawLang) ? (rawLang as PluginLanguage) : 'auto'
+  const themeMode: PluginThemeMode =
+    raw.themeMode === 'light' || raw.themeMode === 'dark' ? raw.themeMode : 'auto'
   const filenameClickMode: FilenameClickMode =
     raw.filenameClickMode === 'orca' ? 'orca' : 'system'
   const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''
@@ -277,6 +280,7 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
           ? raw.showOtherDeliverables !== true
           : true,
     language,
+    themeMode,
     filenameClickMode,
     includeArchivedVersions: raw.includeArchivedVersions === true,
     maxCards: Number.isFinite(maxCards) && maxCards > 0 ? Math.min(maxCards, 50) : 16,
@@ -592,9 +596,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     lastThemeMode = themeMode
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
+    const effectiveTheme: 'light' | 'dark' =
+      settings.themeMode === 'light' || settings.themeMode === 'dark' ? settings.themeMode : themeMode
     const panelSettings: PanelSettingsState = {
       filterProcessDeliverables: settings.filterProcessDeliverables,
       language: settings.language,
+      themeMode: settings.themeMode,
       filenameClickMode: settings.filenameClickMode
     }
     const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)
@@ -752,10 +759,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     const allOtherRaw = [...currentOthersRaw, ...historyOtherRaw]
     const iconMap: Record<string, string> = {}
 
-    const deliverables = attachIcons(currentPrimaryRaw, themeMode, iconMap)
-    const historyDeliverables = attachIcons(historyPrimaryRaw, themeMode, iconMap)
+    const deliverables = attachIcons(currentPrimaryRaw, effectiveTheme, iconMap)
+    const historyDeliverables = attachIcons(historyPrimaryRaw, effectiveTheme, iconMap)
     const others = !settings.filterProcessDeliverables
-      ? attachIcons(allOtherRaw.slice(0, settings.maxCards), themeMode, iconMap)
+      ? attachIcons(allOtherRaw.slice(0, settings.maxCards), effectiveTheme, iconMap)
       : []
     const effectiveTurnScope = chosenGroup
       ? chosenGroup.turnScope
@@ -963,8 +970,16 @@ export default function activate(orca: OrcaWorkerApi): void {
         await orca.settings.set(key, val as import('orca/worker').JsonValue)
       }
     }
-    if (typeof input?.language === 'string') {
-      writeGlobalPrefs({ language: input.language }, os.homedir())
+    if (typeof input?.language === 'string' || typeof input?.themeMode === 'string') {
+      writeGlobalPrefs(
+        {
+          ...(typeof input?.language === 'string' ? { language: input.language } : {}),
+          ...(input?.themeMode === 'auto' || input?.themeMode === 'light' || input?.themeMode === 'dark'
+            ? { themeMode: input.themeMode }
+            : {})
+        },
+        os.homedir()
+      )
     }
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     orca.panels.post('deliverables.updated', snap)

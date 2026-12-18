@@ -4,7 +4,7 @@
 
 ![Deliverables Radar: turn-grouped primary deliverables in the Orca sidebar and inline chat cards with process-script filtering](./assets/readme/hero.svg)
 
-[![version 0.1.41](https://img.shields.io/badge/version-0.1.41-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 40 passed](https://img.shields.io/badge/tests-40%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.42](https://img.shields.io/badge/version-0.1.42-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 40 passed](https://img.shields.io/badge/tests-40%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar is an Orca plugin** that extracts the real deliverables produced in each conversation turn—documents, spreadsheets, code artifacts, and interactive web previews—into the right-hand **Deliverables** sidebar and compact inline chat cards (`::orca-visual`), while folding helper scripts, draft templates, and temporary files out of the way.
 
@@ -83,6 +83,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 Open **Deliverables** from Orca's right sidebar (or click the status bar item / run **打开交付物面板**):
 
 - Use **Settings → Agent Support** to toggle individual agents with a single master switch (creates `*.bak-deliverables` backups before editing existing configs).
+- Choose Light, Dark, or **Follow Orca** under **Settings → Appearance** to switch panel, icon, and card theming.
 - Pick **Follow Orca** or any of the 8 built-in languages under **Settings → Language**.
 - Configure whether clicking a filename opens in the default system app or inside Orca.
 
