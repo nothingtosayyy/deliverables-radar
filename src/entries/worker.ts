@@ -768,13 +768,6 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { ok: false, openedWith: 'system', message: '文件不存在或已被移动' }
     }
 
-    if (input.mode === 'reveal') {
-      const res = await revealInFileManager(absPath)
-      return res.message
-        ? { ok: res.ok, openedWith: 'reveal', message: res.message }
-        : { ok: res.ok, openedWith: 'reveal' }
-    }
-
     const effectiveMode: 'orca' | 'system' =
       input.mode === 'system' ? 'system' : 'orca'
     const target = await resolveWorkspaceTarget(orca)
@@ -803,6 +796,13 @@ export default function activate(orca: OrcaWorkerApi): void {
         openedWith: input.mode,
         message: '仅允许打开当前工作区或已扫描交付物列表中的文件'
       }
+    }
+
+    if (input.mode === 'reveal') {
+      const res = await revealInFileManager(absPath)
+      return res.message
+        ? { ok: res.ok, openedWith: 'reveal', message: res.message }
+        : { ok: res.ok, openedWith: 'reveal' }
     }
     const relForOrca = target.workspacePath ? path.relative(target.workspacePath, absPath) : input.relPath
 

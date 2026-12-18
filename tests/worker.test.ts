@@ -115,6 +115,13 @@ test('separates current session vs history deliverables, freezes during working,
         mode: 'system'
       })
       assert.equal(deniedRes.ok, false)
+      const deniedRevealRes = await worker.request('deliverables.open', {
+        absPath: outsideFile,
+        relPath: 'outside.txt',
+        mode: 'reveal'
+      })
+      assert.equal(deniedRevealRes.ok, false)
+      assert.equal(deniedRevealRes.openedWith, 'reveal')
       assert.equal(worker.host.callsOf('editor.open').length, 1)
     } finally {
       fs.rmSync(outsideFile, { force: true })
