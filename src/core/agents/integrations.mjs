@@ -80,17 +80,6 @@ function upsertOpenCodeMcp(file, label, enable, bin, script) {
   writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
 }
 
-function upsertAmpMcp(file, label, enable, entry) {
-  if (!enable && !fs.existsSync(file)) return
-  const { exists, raw, obj } = readJsonFile(file, label)
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return
-  const key = 'amp.mcpServers'
-  if (!obj[key] || typeof obj[key] !== 'object' || Array.isArray(obj[key])) obj[key] = {}
-  if (enable) obj[key][MCP_SERVER_KEY] = entry
-  else delete obj[key][MCP_SERVER_KEY]
-  writeTextWithBackup(file, `${JSON.stringify(obj, null, 2)}\n`, exists || Boolean(raw))
-}
-
 function upsertCodexToml(file, enable, bin, script) {
   if (!enable && !fs.existsSync(file)) return
   const existed = fs.existsSync(file)

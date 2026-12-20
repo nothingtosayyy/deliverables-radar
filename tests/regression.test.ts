@@ -16,6 +16,8 @@ function writeQoderSession(dir, id, cwd, lines) {
 
 test('prefers the active Orca session id and rejects transcripts with another cwd', () => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-pref-home-'))
+  const prevAppData = process.env.APPDATA
+  process.env.APPDATA = path.join(fakeHome, 'AppData', 'Roaming')
   try {
     const wsTarget = path.join(fakeHome, 'ws-target')
     const wsOther = path.join(fakeHome, 'ws-other')
@@ -77,6 +79,8 @@ test('prefers the active Orca session id and rejects transcripts with another cw
     assert.equal(ranked.items.some((x) => x.name === '目标方案.docx' && x.tier === 'primary'), true)
     assert.equal(grouped.groups[0].candidates.some((c) => c.name === '新会话方案.docx'), false)
   } finally {
+    if (prevAppData === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevAppData
     fs.rmSync(fakeHome, { recursive: true, force: true })
   }
 })
@@ -149,9 +153,11 @@ test('i18n covers all 8 explicit languages consistently and chat card localizes'
   assert.deepEqual([...SUPPORTED_EXPLICIT_LANGUAGES], ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es'])
   const baseKeys = Object.keys(I18N['zh-CN']).sort()
   const baseRoleKeys = Object.keys(I18N['zh-CN'].roleMap).sort()
+  const baseOpenErrorKeys = Object.keys(I18N['zh-CN'].openErrors).sort()
   for (const code of SUPPORTED_EXPLICIT_LANGUAGES) {
     assert.deepEqual(Object.keys(I18N[code]).sort(), baseKeys, `missing top-level keys in ${code}`)
     assert.deepEqual(Object.keys(I18N[code].roleMap).sort(), baseRoleKeys, `missing roleMap keys in ${code}`)
+    assert.deepEqual(Object.keys(I18N[code].openErrors).sort(), baseOpenErrorKeys, `missing openErrors keys in ${code}`)
   }
   assert.equal(resolveLang('auto', 'zh-Hant-TW'), 'zh-TW')
   assert.equal(resolveLang('auto', 'ja-JP'), 'ja')

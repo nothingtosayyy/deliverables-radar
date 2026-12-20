@@ -28,6 +28,7 @@ import type {
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
+  OpenErrorCode,
   OpenMode,
   PluginLanguage,
   PluginThemeMode
@@ -36,7 +37,7 @@ import { I18N, buildLanguageOptions, buildThemeOptions, resolveLang, type LangSt
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.42'
+const PLUGIN_VERSION = '0.1.43'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -511,12 +512,13 @@ function App() {
           absPath: item.absPath,
           relPath: item.relPath,
           mode
-        }) as Promise<{ ok: boolean; openedWith: string; message?: string }>,
+        }) as Promise<{ ok: boolean; openedWith: string; message?: string; errorCode?: OpenErrorCode }>,
         waitMs(mode === 'reveal' ? 450 : 240)
       ])
 
       if (!res.ok) {
-        notify(res.message || item.name, 'error')
+        const localized = res.errorCode ? t.openErrors[res.errorCode] : ''
+        notify(localized || res.message || item.name, 'error')
         return
       }
       if (res.openedWith === 'orca') notify(t.openedOrca(item.name))

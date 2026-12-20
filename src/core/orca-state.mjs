@@ -134,6 +134,7 @@ export function watchActiveSession(workspaceId, onChange, options = {}) {
           emit()
         }
       }, 20)
+      cooldownTimer.unref?.()
       return
     }
     pendingTrailing = true

@@ -4,7 +4,7 @@
 
 ![Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片](./assets/readme/hero.svg)
 
-[![version 0.1.42](https://img.shields.io/badge/version-0.1.42-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 40 passed](https://img.shields.io/badge/tests-40%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.43](https://img.shields.io/badge/version-0.1.43-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 40 passed](https://img.shields.io/badge/tests-40%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、代码与可视化成果整理出来，收进右侧「交付物」面板，并在支持 Orca Chat 模式的对话末尾生成可点击的交付物卡片。过程脚本、构建模板与临时文件默认折叠，不再淹没真正的成果。
 
@@ -87,6 +87,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 - 在「设置 → 语言」中可选择 `跟随 Orca` 或指定 8 种显示语言之一。
 - 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
 - 默认开启「过滤过程交付物」；关闭后可查看辅助脚本、模板文件与旧版本文件。
+- 其余进阶项（`includeArchivedVersions`、`maxCards`、`scanAgySessions`、`extraExcludedGlobs`）可在 Orca 原生插件设置页按需调整，避免右侧栏设置页拥挤。
 
 内置命令：
 
@@ -108,7 +109,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 - 本地读取各 Agent 的会话记录（transcript）用于分析轮次；不会读取或上传账号凭据、密钥或认证文件。
 - 不会发起额外网络请求，不会创建自定义 agent 或子代理。
 - 本地索引、prefs 语言偏好与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。
-- 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `orca` / `system` / `reveal` 模式均执行该限制）。
+- 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `orca` / `system` / `reveal` 模式均执行该限制，并对存在路径执行 `realpath` 校验防止符号链接越界）。
 
 ### Agent 总开关与本地配置写入范围
 

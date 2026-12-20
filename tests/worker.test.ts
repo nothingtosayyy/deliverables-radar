@@ -6,7 +6,15 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from '../src/entries/worker'
 
 test('separates current session vs history deliverables, freezes during working, and opens in Orca', async () => {
-  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-ws-'))
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-ws-root-'))
+  const wsDir = path.join(tmpRoot, 'ws')
+  const fakeHome = path.join(tmpRoot, 'home')
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  fs.mkdirSync(wsDir, { recursive: true })
+  fs.mkdirSync(fakeHome, { recursive: true })
+  process.env.USERPROFILE = fakeHome
+  process.env.HOME = fakeHome
   try {
     fs.writeFileSync(path.join(wsDir, '最终PRD.md'), '# PRD\n')
     fs.writeFileSync(path.join(wsDir, 'preview.png'), 'png')
@@ -104,12 +112,24 @@ test('separates current session vs history deliverables, freezes during working,
     const missingRes = await worker.request('deliverables.open', {
       absPath: path.join(wsDir, 'missing.docx'),
       relPath: 'missing.docx',
-      mode: 'system'
+      mode: 'orca'
     })
     assert.equal(missingRes.ok, false)
+    assert.equal(missingRes.openedWith, 'orca')
+    assert.equal(missingRes.errorCode, 'file_missing')
     assert.equal(Object.values(missingRes).every((v) => v !== undefined), true)
-    const outsideFile = path.join(os.tmpdir(), `dr-outside-${Date.now()}.txt`)
+    const outsideDir = path.join(tmpRoot, 'outside-dir')
+    fs.mkdirSync(outsideDir, { recursive: true })
+    const outsideFile = path.join(outsideDir, `dr-outside-${Date.now()}.txt`)
     fs.writeFileSync(outsideFile, 'outside')
+    const linkDir = path.join(wsDir, 'escape-link')
+    let linkCreated = false
+    try {
+      fs.symlinkSync(outsideDir, linkDir, 'junction')
+      linkCreated = true
+    } catch {
+      linkCreated = false
+    }
     try {
       const deniedRes = await worker.request('deliverables.open', {
         absPath: outsideFile,
@@ -117,6 +137,7 @@ test('separates current session vs history deliverables, freezes during working,
         mode: 'system'
       })
       assert.equal(deniedRes.ok, false)
+      assert.equal(deniedRes.errorCode, 'outside_workspace_denied')
       const deniedRevealRes = await worker.request('deliverables.open', {
         absPath: outsideFile,
         relPath: 'outside.txt',
@@ -124,15 +145,56 @@ test('separates current session vs history deliverables, freezes during working,
       })
       assert.equal(deniedRevealRes.ok, false)
       assert.equal(deniedRevealRes.openedWith, 'reveal')
+      assert.equal(deniedRevealRes.errorCode, 'outside_workspace_denied')
+      if (linkCreated) {
+        const escapedPath = path.join(linkDir, path.basename(outsideFile))
+        const escapedRes = await worker.request('deliverables.open', {
+          absPath: escapedPath,
+          relPath: `escape-link/${path.basename(outsideFile)}`,
+          mode: 'system'
+        })
+        assert.equal(escapedRes.ok, false)
+        assert.equal(escapedRes.errorCode, 'outside_workspace_denied')
+      }
       assert.equal(worker.host.callsOf('editor.open').length, 1)
     } finally {
-      fs.rmSync(outsideFile, { force: true })
+      if (linkCreated) fs.rmSync(linkDir, { force: true })
+      fs.rmSync(outsideDir, { recursive: true, force: true })
     }
+    // Native settings change (without updateSettings RPC) also syncs prefs.json on next scan
+    const prefsFile = path.join(fakeHome, '.orca', 'deliverables-radar', 'prefs.json')
+    const nativeHost = mockHost({
+      settings: { scanAgySessions: false, language: 'ja', themeMode: 'light' },
+      results: {
+        'workspace.readContext': {
+          workspaceId: 'ws-1',
+          branch: 'main',
+          displayName: 'TestRepo',
+          terminals: []
+        },
+        'workspace.list': {
+          workspaces: [
+            { id: 'ws-1', kind: 'folder', name: 'TestRepo', path: wsDir, branch: 'main', hostId: 'local' }
+          ],
+          truncated: false
+        }
+      }
+    })
+    const worker2 = await mountWorker(main, { host: nativeHost })
+    await worker2.request('deliverables.scan', { theme: 'dark', forceRefresh: true })
+    const syncedPrefs = JSON.parse(fs.readFileSync(prefsFile, 'utf8'))
+    assert.equal(syncedPrefs.language, 'ja')
+    assert.equal(syncedPrefs.themeMode, 'light')
+    await worker2.deactivate()
     assert.deepEqual(worker.refusals, [])
 
     await worker.deactivate()
   } finally {
-    fs.rmSync(wsDir, { recursive: true, force: true })
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })
 

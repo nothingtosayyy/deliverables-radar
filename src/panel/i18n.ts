@@ -90,6 +90,14 @@ export const I18N = {
     openedOrca: (name: string) => `已在 Orca 内打开：${name}`,
     openedSystem: (name: string) => `已用默认应用打开：${name}`,
     revealed: (name: string) => `已在文件夹中定位：${name}`,
+    openErrors: {
+      file_missing: '文件不存在或已被移动',
+      outside_workspace_denied: '仅允许打开当前工作区或已扫描交付物列表中的文件',
+      outside_workspace_orca: '该文件不在当前工作区内，请改用「默认应用打开」',
+      no_default_app: '系统未设置该文件类型的默认应用，请使用「Orca内打开」',
+      open_orca_failed: '在 Orca 中打开失败',
+      open_system_failed: '默认应用打开失败'
+    } as Record<string, string>,
     copied: (name: string) => `已复制路径：${name}`,
     copyFailed: '复制路径失败',
     locatedToast: (name: string) => `已高亮定位：${name}`,
@@ -203,6 +211,14 @@ export const I18N = {
     openedOrca: (name: string) => `已在 Orca 內開啟：${name}`,
     openedSystem: (name: string) => `已用預設程式開啟：${name}`,
     revealed: (name: string) => `已在資料夾中定位：${name}`,
+    openErrors: {
+      file_missing: '檔案不存在或已被移動',
+      outside_workspace_denied: '僅允許開啟目前工作區或已掃描交付物清單中的檔案',
+      outside_workspace_orca: '該檔案不在目前工作區內，請改用「預設程式開啟」',
+      no_default_app: '系統未設定該檔案類型的預設程式，請使用「在 Orca 開啟」',
+      open_orca_failed: '在 Orca 中開啟失敗',
+      open_system_failed: '預設程式開啟失敗'
+    } as Record<string, string>,
     copied: (name: string) => `已複製路徑：${name}`,
     copyFailed: '複製路徑失敗',
     locatedToast: (name: string) => `已醒目定位：${name}`,
@@ -316,6 +332,14 @@ export const I18N = {
     openedOrca: (name: string) => `Opened in Orca: ${name}`,
     openedSystem: (name: string) => `Opened with default app: ${name}`,
     revealed: (name: string) => `Revealed in folder: ${name}`,
+    openErrors: {
+      file_missing: 'File does not exist or has been moved',
+      outside_workspace_denied: 'Only files inside the active workspace or scanned deliverables can be opened',
+      outside_workspace_orca: 'This file is outside the active workspace; use Default App instead',
+      no_default_app: 'No default app is configured for this file type; try Open in Orca',
+      open_orca_failed: 'Failed to open in Orca',
+      open_system_failed: 'Failed to open with default app'
+    } as Record<string, string>,
     copied: (name: string) => `Copied path: ${name}`,
     copyFailed: 'Failed to copy path',
     locatedToast: (name: string) => `Highlighted: ${name}`,
@@ -429,6 +453,14 @@ export const I18N = {
     openedOrca: (name: string) => `Orca で開きました: ${name}`,
     openedSystem: (name: string) => `既定アプリで開きました: ${name}`,
     revealed: (name: string) => `フォルダに表示しました: ${name}`,
+    openErrors: {
+      file_missing: 'ファイルが存在しないか移動されました',
+      outside_workspace_denied: '現在のワークスペースまたは検出済み成果物内のファイルのみ開けます',
+      outside_workspace_orca: 'このファイルはワークスペース外です。「既定アプリで開く」をお使いください',
+      no_default_app: 'このファイル形式の既定アプリがありません。「Orca で開く」をお試しください',
+      open_orca_failed: 'Orca で開けませんでした',
+      open_system_failed: '既定アプリで開けませんでした'
+    } as Record<string, string>,
     copied: (name: string) => `パスをコピーしました: ${name}`,
     copyFailed: 'パスのコピーに失敗しました',
     locatedToast: (name: string) => `強調表示しました: ${name}`,
@@ -542,6 +574,14 @@ export const I18N = {
     openedOrca: (name: string) => `Orca에서 열림: ${name}`,
     openedSystem: (name: string) => `기본 앱으로 열림: ${name}`,
     revealed: (name: string) => `폴더에서 표시됨: ${name}`,
+    openErrors: {
+      file_missing: '파일이 없거나 이동되었습니다',
+      outside_workspace_denied: '현재 워크스페이스 또는 스캔된 산출물 목록의 파일만 열 수 있습니다',
+      outside_workspace_orca: '워크스페이스 외부 파일입니다. 기본 앱으로 열기를 사용하세요',
+      no_default_app: '연결된 기본 앱이 없습니다. Orca에서 열기를 사용해 보세요',
+      open_orca_failed: 'Orca에서 열지 못했습니다',
+      open_system_failed: '기본 앱으로 열지 못했습니다'
+    } as Record<string, string>,
     copied: (name: string) => `경로 복사됨: ${name}`,
     copyFailed: '경로 복사 실패',
     locatedToast: (name: string) => `강조 표시됨: ${name}`,
@@ -655,6 +695,14 @@ export const I18N = {
     openedOrca: (name: string) => `Ouvert dans Orca : ${name}`,
     openedSystem: (name: string) => `Ouvert avec l’app par défaut : ${name}`,
     revealed: (name: string) => `Affiché dans le dossier : ${name}`,
+    openErrors: {
+      file_missing: 'Le fichier n’existe plus ou a été déplacé',
+      outside_workspace_denied: 'Seuls les fichiers de l’espace actif ou des livrables scannés peuvent être ouverts',
+      outside_workspace_orca: 'Fichier hors de l’espace actif ; utilisez l’app par défaut',
+      no_default_app: 'Aucune app par défaut associée ; essayez Ouvrir dans Orca',
+      open_orca_failed: 'Impossible d’ouvrir dans Orca',
+      open_system_failed: 'Impossible d’ouvrir avec l’app par défaut'
+    } as Record<string, string>,
     copied: (name: string) => `Chemin copié : ${name}`,
     copyFailed: 'Échec de la copie du chemin',
     locatedToast: (name: string) => `Surligné : ${name}`,
@@ -768,6 +816,14 @@ export const I18N = {
     openedOrca: (name: string) => `In Orca geöffnet: ${name}`,
     openedSystem: (name: string) => `Mit Standard-App geöffnet: ${name}`,
     revealed: (name: string) => `Im Ordner angezeigt: ${name}`,
+    openErrors: {
+      file_missing: 'Datei nicht gefunden oder verschoben',
+      outside_workspace_denied: 'Es dürfen nur Dateien im aktiven Workspace oder gescannten Ergebnissen geöffnet werden',
+      outside_workspace_orca: 'Datei liegt außerhalb des Workspaces; nutzen Sie die Standard-App',
+      no_default_app: 'Keine Standard-App verknüpft; versuchen Sie „In Orca öffnen“',
+      open_orca_failed: 'Öffnen in Orca fehlgeschlagen',
+      open_system_failed: 'Öffnen mit Standard-App fehlgeschlagen'
+    } as Record<string, string>,
     copied: (name: string) => `Pfad kopiert: ${name}`,
     copyFailed: 'Kopieren fehlgeschlagen',
     locatedToast: (name: string) => `Hervorgehoben: ${name}`,
@@ -881,6 +937,14 @@ export const I18N = {
     openedOrca: (name: string) => `Abierto en Orca: ${name}`,
     openedSystem: (name: string) => `Abierto con app predeterminada: ${name}`,
     revealed: (name: string) => `Mostrado en carpeta: ${name}`,
+    openErrors: {
+      file_missing: 'El archivo no existe o se movió',
+      outside_workspace_denied: 'Solo se pueden abrir archivos dentro del workspace activo o entregables escaneados',
+      outside_workspace_orca: 'El archivo está fuera del workspace; usa App predeterminada',
+      no_default_app: 'No hay una app predeterminada asociada; prueba Abrir en Orca',
+      open_orca_failed: 'Error al abrir en Orca',
+      open_system_failed: 'Error al abrir con la app predeterminada'
+    } as Record<string, string>,
     copied: (name: string) => `Ruta copiada: ${name}`,
     copyFailed: 'Error al copiar ruta',
     locatedToast: (name: string) => `Resaltado: ${name}`,

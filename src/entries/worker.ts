@@ -24,6 +24,7 @@ import type {
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
+  OpenErrorCode,
   OpenMode,
   PanelSettingsState,
   PluginLanguage,
@@ -396,16 +397,32 @@ function readWorkspaceIndex(workspacePath: string): DeliverablesSnapshot | null 
   }
 }
 
+function isInsideDir(baseDir: string, targetPath: string): boolean {
+  const rel = path.relative(baseDir, targetPath)
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
 function isInsideWorkspace(workspacePath: string | null, absPath: string): boolean {
   if (!workspacePath) return false
-  const rel = path.relative(path.resolve(workspacePath), path.resolve(absPath))
-  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+  const resolvedWs = path.resolve(workspacePath)
+  const resolvedTarget = path.resolve(absPath)
+  if (!isInsideDir(resolvedWs, resolvedTarget)) return false
+  try {
+    if (fs.existsSync(resolvedWs) && fs.existsSync(resolvedTarget)) {
+      return isInsideDir(fs.realpathSync(resolvedWs), fs.realpathSync(resolvedTarget))
+    }
+  } catch {
+    return false
+  }
+  return true
 }
 
 /**
  * Open a file using the OS default application (Win32 ShellExecute via ProcessStartInfo, macOS open, Linux xdg-open).
  */
-export async function openWithOsDefault(absPath: string): Promise<{ ok: boolean; message?: string }> {
+export async function openWithOsDefault(
+  absPath: string
+): Promise<{ ok: boolean; message?: string; errorCode?: OpenErrorCode }> {
   if (process.platform === 'win32') {
     const script = [
       '$psi = New-Object System.Diagnostics.ProcessStartInfo',
@@ -427,9 +444,13 @@ export async function openWithOsDefault(absPath: string): Promise<{ ok: boolean;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       if (/no application is associated|没有关联/i.test(msg)) {
-        return { ok: false, message: '系统未设置该文件类型的默认应用，请使用「Orca内打开」' }
+        return {
+          ok: false,
+          errorCode: 'no_default_app',
+          message: '系统未设置该文件类型的默认应用，请使用「Orca内打开」'
+        }
       }
-      return { ok: false, message: `默认应用打开失败: ${msg}` }
+      return { ok: false, errorCode: 'open_system_failed', message: `默认应用打开失败: ${msg}` }
     }
   }
 
@@ -542,7 +563,21 @@ async function openSidebarPanel(): Promise<void> {
   }
 }
 
+let activeCleanup: (() => void) | null = null
+
+export function deactivate(): void {
+  if (activeCleanup) {
+    try {
+      activeCleanup()
+    } catch {
+      // ignore cleanup failures during shutdown
+    }
+    activeCleanup = null
+  }
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
+  deactivate()
   const iconResolver = new OrcaIconThemeResolver()
   let latestSnapshot: DeliverablesSnapshot | null = null
   let lastThemeMode: 'light' | 'dark' = 'dark'
@@ -552,17 +587,24 @@ export default function activate(orca: OrcaWorkerApi): void {
   let watchedSignature = ''
   let stopSessionWatch: (() => void) | null = null
 
-  function ensureSessionWatcher(workspaceId: string | null | undefined, currentSignature: string) {
-    if (!workspaceId) return
-    watchedSignature = currentSignature
-    if (watchedWorkspaceId === workspaceId) return
+  const stopWatcher = () => {
     if (stopSessionWatch) {
       try {
         stopSessionWatch()
       } catch {
         // ignore
       }
+      stopSessionWatch = null
     }
+    watchedWorkspaceId = null
+  }
+  activeCleanup = stopWatcher
+
+  function ensureSessionWatcher(workspaceId: string | null | undefined, currentSignature: string) {
+    if (!workspaceId) return
+    watchedSignature = currentSignature
+    if (watchedWorkspaceId === workspaceId) return
+    stopWatcher()
     watchedWorkspaceId = workspaceId
     stopSessionWatch = watchActiveSession(workspaceId, () => {
       const info = getActiveSessionInfo(workspaceId, { home: os.homedir(), bypassCache: true })
@@ -571,6 +613,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       watchedSignature = nextSig
       orca.panels.post('deliverables.sessionSwitch', { signature: nextSig })
     })
+  }
+
+  function syncGlobalPrefs(settings: Pick<WorkerSettings, 'language' | 'themeMode'>) {
+    const home = os.homedir()
+    const current = readGlobalPrefs(home)
+    if (current.language !== settings.language || current.themeMode !== settings.themeMode) {
+      writeGlobalPrefs({ language: settings.language, themeMode: settings.themeMode }, home)
+    }
   }
   const busyWorkspaces = new Set<string>()
 
@@ -596,6 +646,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     lastThemeMode = themeMode
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
+    syncGlobalPrefs(settings)
     const effectiveTheme: 'light' | 'dark' =
       settings.themeMode === 'light' || settings.themeMode === 'dark' ? settings.themeMode : themeMode
     const panelSettings: PanelSettingsState = {
@@ -865,10 +916,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     ok: boolean
     openedWith: 'orca' | 'system' | 'reveal'
     message?: string
+    errorCode?: OpenErrorCode
   }> {
+    const requestedSurface: 'orca' | 'system' | 'reveal' =
+      input.mode === 'reveal' ? 'reveal' : input.mode === 'system' ? 'system' : 'orca'
     const absPath = path.resolve(input.absPath)
     if (!fs.existsSync(absPath)) {
-      return { ok: false, openedWith: 'system', message: '文件不存在或已被移动' }
+      return {
+        ok: false,
+        openedWith: requestedSurface,
+        errorCode: 'file_missing',
+        message: '文件不存在或已被移动'
+      }
     }
 
     const effectiveMode: 'orca' | 'system' =
@@ -897,6 +956,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return {
         ok: false,
         openedWith: input.mode,
+        errorCode: 'outside_workspace_denied',
         message: '仅允许打开当前工作区或已扫描交付物列表中的文件'
       }
     }
@@ -911,7 +971,12 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     if (effectiveMode === 'orca') {
       if (!target.workspaceId || !insideWs) {
-        return { ok: false, openedWith: 'orca', message: '该文件不在当前工作区内，请改用「默认应用打开」' }
+        return {
+          ok: false,
+          openedWith: 'orca',
+          errorCode: 'outside_workspace_orca',
+          message: '该文件不在当前工作区内，请改用「默认应用打开」'
+        }
       }
       try {
         await orca.host.call('editor.open', {
@@ -923,15 +988,22 @@ export default function activate(orca: OrcaWorkerApi): void {
         return {
           ok: false,
           openedWith: 'orca',
+          errorCode: 'open_orca_failed',
           message: err instanceof Error ? err.message : '在 Orca 中打开失败'
         }
       }
     }
 
     const sysRes = await openWithOsDefault(absPath)
-    return sysRes.message
-      ? { ok: sysRes.ok, openedWith: 'system', message: sysRes.message }
-      : { ok: sysRes.ok, openedWith: 'system' }
+    if (sysRes.message) {
+      return {
+        ok: sysRes.ok,
+        openedWith: 'system',
+        ...(sysRes.errorCode ? { errorCode: sysRes.errorCode } : {}),
+        message: sysRes.message
+      }
+    }
+    return { ok: sysRes.ok, openedWith: 'system' }
   }
 
   orca.panels.handle('deliverables.scan', async (input) =>
@@ -989,6 +1061,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('deliverables.toggleHook', async (input) => {
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
+    syncGlobalPrefs(settings)
     try {
       const enable = Boolean(input.enable)
       setChatIntegrationEnabled({
@@ -1016,6 +1089,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const agentId = String(input?.agentId || '')
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
+    syncGlobalPrefs(settings)
     if (!KNOWN_INTEGRATION_AGENTS.includes(agentId)) {
       return {
         ok: false,

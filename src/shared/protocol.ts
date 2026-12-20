@@ -1,6 +1,13 @@
 import type { ClassifiedDeliverable, IntentKind } from './core/classifier.mjs'
 
 export type OpenMode = 'auto' | 'orca' | 'system' | 'reveal'
+export type OpenErrorCode =
+  | 'file_missing'
+  | 'outside_workspace_denied'
+  | 'outside_workspace_orca'
+  | 'no_default_app'
+  | 'open_orca_failed'
+  | 'open_system_failed'
 export type FilenameClickMode = 'system' | 'orca'
 export type PluginThemeMode = 'auto' | 'light' | 'dark'
 export type PluginLanguage =
@@ -74,7 +81,12 @@ declare module 'orca' {
     }
     'deliverables.open': {
       input: { absPath: string; relPath: string; mode?: OpenMode }
-      output: { ok: boolean; openedWith: 'orca' | 'system' | 'reveal'; message?: string }
+      output: {
+        ok: boolean
+        openedWith: 'orca' | 'system' | 'reveal'
+        message?: string
+        errorCode?: OpenErrorCode
+      }
     }
     'deliverables.copyPath': {
       input: { absPath: string }
