@@ -364,6 +364,31 @@
       align-items: center;
       gap: 6px;
     }
+    .dr-group-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .dr-tooltip {
+      position: fixed;
+      z-index: 60;
+      max-width: min(320px, calc(100vw - 24px));
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--orca-border, #e5e7eb) 90%, transparent);
+      background: var(--orca-card, #ffffff);
+      color: var(--orca-foreground, #0f172a);
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    html.dark .dr-shell:not([data-dr-theme="light"]) .dr-tooltip,
+    .dr-shell[data-dr-theme="dark"] .dr-tooltip {
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+    }
     .dr-footer {
       position: relative;
       flex-shrink: 0;

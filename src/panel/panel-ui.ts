@@ -138,6 +138,16 @@ const ICON_EYE_OFF = makeIcon([
   { tag: 'line', attrs: { x1: '1', y1: '1', x2: '23', y2: '23' } }
 ])
 
+const ICON_CHEVRONS_DOWN = makeIcon([
+  { tag: 'polyline', attrs: { points: '7 6 12 11 17 6' } },
+  { tag: 'polyline', attrs: { points: '7 13 12 18 17 13' } }
+])
+
+const ICON_CHEVRONS_UP = makeIcon([
+  { tag: 'polyline', attrs: { points: '17 11 12 6 7 11' } },
+  { tag: 'polyline', attrs: { points: '17 18 12 13 7 18' } }
+])
+
 const ICON_GITHUB = h(
   'svg',
   {
@@ -219,6 +229,14 @@ function App() {
   const [currentCollapsed, setCurrentCollapsed] = useState<boolean>(false)
   const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(true)
   const [expandedHistoryTurns, setExpandedHistoryTurns] = useState<Record<string, boolean>>({})
+  const [activeTooltip, setActiveTooltip] = useState<{
+    id: string
+    text: string
+    top: number
+    left: number
+    maxWidth: number
+    above: boolean
+  } | null>(null)
   const [aboutOpen, setAboutOpen] = useState<boolean>(false)
   const [aboutClosing, setAboutClosing] = useState<boolean>(false)
   const [integrationInfoOpen, setIntegrationInfoOpen] = useState<boolean>(false)
@@ -240,6 +258,61 @@ function App() {
   const workspaceInitRef = useRef<boolean>(false)
   const pollEpochRef = useRef<number>(0)
   const aboutCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const cancelHideTooltip = useCallback(() => {
+    if (tooltipTimerRef.current) {
+      clearTimeout(tooltipTimerRef.current)
+      tooltipTimerRef.current = null
+    }
+  }, [])
+
+  const hideTooltipNow = useCallback(() => {
+    cancelHideTooltip()
+    setActiveTooltip(null)
+  }, [cancelHideTooltip])
+
+  const scheduleHideTooltip = useCallback(() => {
+    cancelHideTooltip()
+    tooltipTimerRef.current = setTimeout(() => {
+      tooltipTimerRef.current = null
+      setActiveTooltip(null)
+    }, 120)
+  }, [cancelHideTooltip])
+
+  const showTurnTooltip = useCallback(
+    (el: HTMLElement | null, id: string, text: string) => {
+      if (!el || !text) return
+      cancelHideTooltip()
+      const rect = el.getBoundingClientRect()
+      const maxWidth = Math.min(320, Math.max(180, window.innerWidth - 24))
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - maxWidth - 12))
+      const above = rect.bottom + 96 > window.innerHeight && rect.top > 100
+      setActiveTooltip({
+        id,
+        text,
+        top: above ? rect.top - 6 : rect.bottom + 6,
+        left,
+        maxWidth,
+        above
+      })
+    },
+    [cancelHideTooltip]
+  )
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') hideTooltipNow()
+    }
+    const onScroll = () => hideTooltipNow()
+    window.addEventListener('keydown', onKeyDown)
+    document.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('scroll', onScroll, true)
+      cancelHideTooltip()
+    }
+  }, [cancelHideTooltip, hideTooltipNow])
 
   const openAbout = useCallback(() => {
     if (aboutCloseTimerRef.current) {
@@ -701,6 +774,27 @@ function App() {
   const effectiveHistoryCollapsed = hasSearchQuery ? false : historyCollapsed
   const showHistoryTurnHeaders =
     historyGroups.length > 1 || (historyGroups.length === 1 && historyGroups[0].source === 'turn')
+  const allHistoryTurnsOpen =
+    !effectiveHistoryCollapsed &&
+    historyGroups.length > 0 &&
+    historyGroups.every((group, idx) => {
+      const explicit = expandedHistoryTurns[group.key]
+      return explicit !== undefined ? explicit : idx === 0
+    })
+  const toggleAllHistoryTurns = useCallback(() => {
+    hideTooltipNow()
+    if (allHistoryTurnsOpen) {
+      const next: Record<string, boolean> = {}
+      for (const group of historyGroups) next[group.key] = false
+      setExpandedHistoryTurns(next)
+      return
+    }
+    setCurrentCollapsed(false)
+    setHistoryCollapsed(false)
+    const next: Record<string, boolean> = {}
+    for (const group of historyGroups) next[group.key] = true
+    setExpandedHistoryTurns(next)
+  }, [allHistoryTurnsOpen, hideTooltipNow, historyGroups])
   const showRecentFallback =
     currentItems.length > 0 && snapshot?.turnScope === 'recent_session'
   const topItems = currentItems
@@ -1116,16 +1210,34 @@ function App() {
                                 h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.historySectionTitle),
                                 h(Badge, { variant: 'neutral', label: String(olderHistoryItems.length) })
                               ),
-                              h(Button, {
-                                label: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
-                                tooltip: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
-                                icon: effectiveHistoryCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
-                                isIconOnly: true,
-                                variant: 'ghost',
-                                size: 'sm',
-                                'aria-expanded': !effectiveHistoryCollapsed,
-                                onClick: () => setHistoryCollapsed((prev) => !prev)
-                              } as Parameters<typeof Button>[0])
+                              h(
+                                'div',
+                                { className: 'dr-group-actions' },
+                                showHistoryTurnHeaders
+                                  ? h(Button, {
+                                      label: allHistoryTurnsOpen ? t.collapseAll : t.expandAll,
+                                      tooltip: allHistoryTurnsOpen ? t.collapseAll : t.expandAll,
+                                      icon: allHistoryTurnsOpen ? ICON_CHEVRONS_UP : ICON_CHEVRONS_DOWN,
+                                      isIconOnly: isNarrow,
+                                      variant: 'ghost',
+                                      size: 'sm',
+                                      onClick: toggleAllHistoryTurns
+                                    })
+                                  : null,
+                                h(Button, {
+                                  label: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
+                                  tooltip: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
+                                  icon: effectiveHistoryCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
+                                  isIconOnly: true,
+                                  variant: 'ghost',
+                                  size: 'sm',
+                                  'aria-expanded': !effectiveHistoryCollapsed,
+                                  onClick: () => {
+                                    hideTooltipNow()
+                                    setHistoryCollapsed((prev) => !prev)
+                                  }
+                                } as Parameters<typeof Button>[0])
+                              )
                             ),
                             ...(effectiveHistoryCollapsed
                               ? []
@@ -1137,6 +1249,7 @@ function App() {
                                       group.source === 'workspace'
                                         ? t.historyWorkspaceGroup
                                         : group.label || t.historyUntitledTurn
+                                    const tooltipId = `dr-turn-tip-${idx}`
                                     return h(
                                       'div',
                                       { key: group.key, className: 'dr-history-turn' },
@@ -1145,13 +1258,22 @@ function App() {
                                         {
                                           type: 'button',
                                           className: 'dr-history-turn-head',
-                                          title: groupLabel,
                                           'aria-expanded': isOpen,
-                                          onClick: () =>
+                                          'aria-describedby':
+                                            activeTooltip?.id === tooltipId ? tooltipId : undefined,
+                                          onMouseEnter: (ev: { currentTarget: HTMLElement }) =>
+                                            showTurnTooltip(ev.currentTarget, tooltipId, groupLabel),
+                                          onMouseLeave: scheduleHideTooltip,
+                                          onFocus: (ev: { currentTarget: HTMLElement }) =>
+                                            showTurnTooltip(ev.currentTarget, tooltipId, groupLabel),
+                                          onBlur: hideTooltipNow,
+                                          onClick: () => {
+                                            hideTooltipNow()
                                             setExpandedHistoryTurns((prev) => ({
                                               ...prev,
                                               [group.key]: !isOpen
                                             }))
+                                          }
                                         },
                                         h(
                                           'span',
@@ -1533,6 +1655,25 @@ function App() {
                 h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.aboutPrivacyNote)
               )
             )
+          )
+        : null,
+      activeTooltip
+        ? h(
+            'div',
+            {
+              id: activeTooltip.id,
+              role: 'tooltip',
+              className: 'dr-tooltip',
+              style: {
+                top: `${activeTooltip.top}px`,
+                left: `${activeTooltip.left}px`,
+                maxWidth: `${activeTooltip.maxWidth}px`,
+                transform: activeTooltip.above ? 'translateY(-100%)' : undefined
+              },
+              onMouseEnter: cancelHideTooltip,
+              onMouseLeave: scheduleHideTooltip
+            },
+            activeTooltip.text
           )
         : null
     )

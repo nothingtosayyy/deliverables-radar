@@ -325,7 +325,7 @@ function formatTurnLabel(raw: string): string {
     .replace(/\s+/g, ' ')
     .trim()
   if (!clean) return ''
-  return clean.length > 44 ? `${clean.slice(0, 41)}...` : clean
+  return clean.length > 240 ? `${clean.slice(0, 237)}...` : clean
 }
 
 async function getPreferredSessionIds(orca: OrcaWorkerApi, workspaceId: string | null): Promise<string[]> {

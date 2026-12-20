@@ -237,3 +237,14 @@ test('cleanResponseSnippet strips complete/truncated markdown links and bare fil
   assert.equal(cleanResponseSnippet('已生成 C:\\Users\\demo\\plan.xlsx 完成', 'plan.xlsx'), '已生成 完成')
   assert.equal(cleanResponseSnippet('`README.md`。', 'README.md'), '')
 })
+
+test('panel wires expand-all toggle and accessible floating tooltip for turn headers', () => {
+  const html = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel.html'), 'utf8')
+  const ui = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel-ui.ts'), 'utf8')
+  assert.ok(html.includes('.dr-tooltip'), 'missing .dr-tooltip style')
+  assert.ok(html.includes('.dr-group-actions'), 'missing .dr-group-actions style')
+  assert.ok(ui.includes("role: 'tooltip'"), 'missing tooltip ARIA role')
+  assert.ok(ui.includes("'aria-describedby'"), 'missing aria-describedby link on turn header')
+  assert.ok(ui.includes('toggleAllHistoryTurns'), 'missing expand/collapse-all handler')
+  assert.ok(ui.includes("ev.key === 'Escape'"), 'missing Escape dismissal for tooltip')
+})
