@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.46",
+  "version": "0.1.47",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
@@ -143,6 +143,23 @@
           "跟随 Orca",
           "浅色",
           "深色"
+        ]
+      },
+      {
+        "key": "cardSize",
+        "title": "卡片大小",
+        "description": "调整交付物卡片的信息密度与尺寸：小（紧凑单行）、中（标准平衡）、大（完整详情）。",
+        "type": "string",
+        "default": "medium",
+        "enum": [
+          "compact",
+          "medium",
+          "large"
+        ],
+        "enumLabels": [
+          "小（紧凑）",
+          "中（标准）",
+          "大（详细）"
         ]
       },
       {

@@ -21,6 +21,7 @@ import {
 } from '../core/hook-installer.mjs'
 import { OrcaIconThemeResolver } from '../core/icon-theme.mjs'
 import type {
+  CardSize,
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
@@ -271,6 +272,8 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
   const language: PluginLanguage = SUPPORTED_LANGUAGES.has(rawLang) ? (rawLang as PluginLanguage) : 'auto'
   const themeMode: PluginThemeMode =
     raw.themeMode === 'light' || raw.themeMode === 'dark' ? raw.themeMode : 'auto'
+  const cardSize: CardSize =
+    raw.cardSize === 'compact' || raw.cardSize === 'large' ? raw.cardSize : 'medium'
   const filenameClickMode: FilenameClickMode =
     raw.filenameClickMode === 'orca' ? 'orca' : 'system'
   const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''
@@ -283,6 +286,7 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
           : true,
     language,
     themeMode,
+    cardSize,
     filenameClickMode,
     includeArchivedVersions: raw.includeArchivedVersions === true,
     maxCards: Number.isFinite(maxCards) && maxCards > 0 ? Math.min(maxCards, 50) : 16,
@@ -665,6 +669,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       filterProcessDeliverables: settings.filterProcessDeliverables,
       language: settings.language,
       themeMode: settings.themeMode,
+      cardSize: settings.cardSize,
       filenameClickMode: settings.filenameClickMode
     }
     const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)

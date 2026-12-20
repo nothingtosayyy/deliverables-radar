@@ -9,6 +9,7 @@ export type OpenErrorCode =
   | 'open_orca_failed'
   | 'open_system_failed'
 export type FilenameClickMode = 'system' | 'orca'
+export type CardSize = 'compact' | 'medium' | 'large'
 export type PluginThemeMode = 'auto' | 'light' | 'dark'
 export type PluginLanguage =
   | 'auto'
@@ -48,6 +49,7 @@ export interface PanelSettingsState {
   filterProcessDeliverables: boolean
   language: PluginLanguage
   themeMode?: PluginThemeMode
+  cardSize?: CardSize
   filenameClickMode: FilenameClickMode
 }
 

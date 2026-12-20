@@ -242,9 +242,24 @@ test('panel wires expand-all toggle and accessible floating tooltip for turn hea
   const html = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel.html'), 'utf8')
   const ui = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel-ui.ts'), 'utf8')
   assert.ok(html.includes('.dr-tooltip'), 'missing .dr-tooltip style')
-  assert.ok(html.includes('.dr-group-actions'), 'missing .dr-group-actions style')
+  assert.ok(html.includes('.dr-compact-row'), 'missing .dr-compact-row style for compact card size')
+  assert.ok(html.includes('data-dr-card-size="medium"'), 'missing medium card size CSS rules')
   assert.ok(ui.includes("role: 'tooltip'"), 'missing tooltip ARIA role')
   assert.ok(ui.includes("'aria-describedby'"), 'missing aria-describedby link on turn header')
-  assert.ok(ui.includes('toggleAllHistoryTurns'), 'missing expand/collapse-all handler')
+  assert.ok(ui.includes('toggleAllSections'), 'missing global expand/collapse-all handler')
+  assert.ok(ui.includes("activeTab === 'files' && hasAnyDeliverables"), 'global expand-all should live in top header')
   assert.ok(ui.includes("ev.key === 'Escape'"), 'missing Escape dismissal for tooltip')
+})
+
+test('check-repo script verifies version consistency across all 6 locations', () => {
+  const script = fs.readFileSync(path.join(process.cwd(), 'scripts/check-repo.mjs'), 'utf8')
+  for (const needle of [
+    'src/panel/panel-ui.ts',
+    'src/entries/mcp-server.mjs',
+    'README.md',
+    'README.en.md',
+    'docs/更新记录.md'
+  ]) {
+    assert.ok(script.includes(needle), `missing version check for ${needle}`)
+  }
 })

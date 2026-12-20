@@ -25,6 +25,7 @@ import {
 } from '../vendor/astryx.mjs'
 import { Citation } from '../vendor/citation.mjs'
 import type {
+  CardSize,
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
@@ -34,11 +35,18 @@ import type {
   PluginLanguage,
   PluginThemeMode
 } from '../shared/protocol'
-import { I18N, buildLanguageOptions, buildThemeOptions, resolveLang, type LangStrings } from './i18n'
+import {
+  I18N,
+  buildCardSizeOptions,
+  buildLanguageOptions,
+  buildThemeOptions,
+  resolveLang,
+  type LangStrings
+} from './i18n'
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.45'
+const PLUGIN_VERSION = '0.1.47'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -772,18 +780,25 @@ function App() {
     ]
   }, [historyItems, query, snapshot])
   const effectiveHistoryCollapsed = hasSearchQuery ? false : historyCollapsed
+  const cardSize: CardSize =
+    snapshot?.settings?.cardSize === 'compact' || snapshot?.settings?.cardSize === 'large'
+      ? snapshot.settings.cardSize
+      : 'medium'
   const showHistoryTurnHeaders =
     historyGroups.length > 1 || (historyGroups.length === 1 && historyGroups[0].source === 'turn')
-  const allHistoryTurnsOpen =
-    !effectiveHistoryCollapsed &&
-    historyGroups.length > 0 &&
-    historyGroups.every((group, idx) => {
-      const explicit = expandedHistoryTurns[group.key]
-      return explicit !== undefined ? explicit : idx === 0
-    })
-  const toggleAllHistoryTurns = useCallback(() => {
+  const allSectionsOpen =
+    !currentCollapsed &&
+    (historyGroups.length === 0 ||
+      (!effectiveHistoryCollapsed &&
+        historyGroups.every((group, idx) => {
+          const explicit = expandedHistoryTurns[group.key]
+          return explicit !== undefined ? explicit : idx === 0
+        })))
+  const toggleAllSections = useCallback(() => {
     hideTooltipNow()
-    if (allHistoryTurnsOpen) {
+    if (allSectionsOpen) {
+      setCurrentCollapsed(true)
+      setHistoryCollapsed(true)
       const next: Record<string, boolean> = {}
       for (const group of historyGroups) next[group.key] = false
       setExpandedHistoryTurns(next)
@@ -794,7 +809,7 @@ function App() {
     const next: Record<string, boolean> = {}
     for (const group of historyGroups) next[group.key] = true
     setExpandedHistoryTurns(next)
-  }, [allHistoryTurnsOpen, hideTooltipNow, historyGroups])
+  }, [allSectionsOpen, hideTooltipNow, historyGroups])
   const showRecentFallback =
     currentItems.length > 0 && snapshot?.turnScope === 'recent_session'
   const topItems = currentItems
@@ -821,6 +836,9 @@ function App() {
       .filter(Boolean)
       .join(' ')
 
+    const isCompact = cardSize === 'compact'
+    const isMedium = cardSize === 'medium'
+
     return h(
       'div',
       {
@@ -831,97 +849,166 @@ function App() {
           else cardRefs.current.delete(item.absPath)
         }
       },
-      h(
-        Card,
-        { variant: 'transparent', padding: 3 },
-        h(
-          VStack,
-          { gap: 2 },
-          h(
-            'div',
-            { className: 'dr-file-row' },
-            h('div', {
-              className: 'dr-file-logo',
-              'aria-hidden': 'true',
-              dangerouslySetInnerHTML: { __html: svgMarkup }
-            }),
+      isCompact
+        ? h(
+            Card,
+            { variant: 'transparent', padding: 1 },
             h(
               'div',
-              { className: 'dr-file-main' },
+              { className: 'dr-compact-row' },
+              h('div', {
+                className: 'dr-file-logo',
+                'aria-hidden': 'true',
+                dangerouslySetInnerHTML: { __html: svgMarkup }
+              }),
               h(
                 'button',
                 {
                   type: 'button',
-                  className: 'dr-filename-btn',
+                  className: 'dr-filename-btn dr-compact-title',
                   title: item.absPath,
                   onClick: () => void openItem(item, filenameClickMode)
                 },
                 item.name
               ),
+              h('span', { className: 'dr-compact-time' }, formatRelative(item.mtimeMs, t)),
               h(
                 'div',
-                { className: 'dr-summary' },
-                h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, item.summary)
+                { className: 'dr-compact-actions' },
+                h(Button, {
+                  label: isOpeningBtn ? t.openingAction : cardButtonLabel,
+                  tooltip: cardButtonLabel,
+                  icon: cardButtonIcon,
+                  isIconOnly: true,
+                  isLoading: isOpeningBtn,
+                  variant: 'ghost',
+                  size: 'sm',
+                  onClick: () => void openItem(item, cardButtonMode)
+                }),
+                h(Button, {
+                  label: isRevealing ? t.openingAction : t.revealFolder,
+                  tooltip: t.revealFolder,
+                  icon: ICON_FOLDER,
+                  isIconOnly: true,
+                  isLoading: isRevealing,
+                  variant: 'ghost',
+                  size: 'sm',
+                  onClick: () => void openItem(item, 'reveal')
+                }),
+                h(Button, {
+                  label: t.copyPath,
+                  tooltip: t.copyPath,
+                  icon: ICON_COPY,
+                  isIconOnly: true,
+                  variant: 'ghost',
+                  size: 'sm',
+                  onClick: () => void copyItemPath(item)
+                }),
+                sectionKind !== 'other'
+                  ? h(Button, {
+                      label: t.ignoreDeliverable,
+                      tooltip: t.ignoreDeliverable,
+                      icon: ICON_EYE_OFF,
+                      isIconOnly: true,
+                      variant: 'ghost',
+                      size: 'sm',
+                      onClick: () => void ignoreItem(item)
+                    })
+                  : null
+              )
+            )
+          )
+        : h(
+            Card,
+            { variant: 'transparent', padding: isMedium ? 2 : 3 },
+            h(
+              VStack,
+              { gap: isMedium ? 1.5 : 2 },
+              h(
+                'div',
+                { className: 'dr-file-row' },
+                h('div', {
+                  className: 'dr-file-logo',
+                  'aria-hidden': 'true',
+                  dangerouslySetInnerHTML: { __html: svgMarkup }
+                }),
+                h(
+                  'div',
+                  { className: 'dr-file-main' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dr-filename-btn',
+                      title: item.absPath,
+                      onClick: () => void openItem(item, filenameClickMode)
+                    },
+                    item.name
+                  ),
+                  h(
+                    'div',
+                    { className: 'dr-summary' },
+                    h(Text, { type: 'supporting', size: isMedium ? 'xsm' : 'sm', color: 'secondary' }, item.summary)
+                  ),
+                  h(
+                    'div',
+                    { className: 'dr-meta-line' },
+                    sectionKind === 'other' ? h(Badge, { variant: 'neutral', label: roleText }) : null,
+                    h('span', { className: 'dr-relpath', title: item.relPath }, item.relPath),
+                    h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, formatRelative(item.mtimeMs, t))
+                  )
+                )
               ),
               h(
                 'div',
-                { className: 'dr-meta-line' },
-                sectionKind === 'other' ? h(Badge, { variant: 'neutral', label: roleText }) : null,
-                h('span', { className: 'dr-relpath', title: item.relPath }, item.relPath),
-                h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, formatRelative(item.mtimeMs, t))
+                { className: 'dr-actions' },
+                h(Button, {
+                  label: isOpeningBtn ? t.openingAction : cardButtonLabel,
+                  tooltip: cardButtonLabel,
+                  icon: cardButtonIcon,
+                  isIconOnly: isNarrow,
+                  isLoading: isOpeningBtn,
+                  variant: 'secondary',
+                  size: 'sm',
+                  onClick: () => void openItem(item, cardButtonMode)
+                }),
+                h(Button, {
+                  label: isRevealing ? t.openingAction : t.revealFolder,
+                  tooltip: t.revealFolder,
+                  icon: ICON_FOLDER,
+                  isIconOnly: isNarrow || isMedium,
+                  isLoading: isRevealing,
+                  variant: 'secondary',
+                  size: 'sm',
+                  onClick: () => void openItem(item, 'reveal')
+                }),
+                h(Button, {
+                  label: t.copyPath,
+                  tooltip: t.copyPath,
+                  icon: ICON_COPY,
+                  isIconOnly: isNarrow || isMedium,
+                  variant: 'ghost',
+                  size: 'sm',
+                  onClick: () => void copyItemPath(item)
+                }),
+                sectionKind !== 'other'
+                  ? h(
+                      'div',
+                      { className: 'dr-ignore-btn' },
+                      h(Button, {
+                        label: t.ignoreDeliverable,
+                        tooltip: t.ignoreDeliverable,
+                        icon: ICON_EYE_OFF,
+                        isIconOnly: true,
+                        variant: 'ghost',
+                        size: 'sm',
+                        onClick: () => void ignoreItem(item)
+                      })
+                    )
+                  : null
               )
             )
-          ),
-          h(
-            'div',
-            { className: 'dr-actions' },
-            h(Button, {
-              label: isOpeningBtn ? t.openingAction : cardButtonLabel,
-              tooltip: cardButtonLabel,
-              icon: cardButtonIcon,
-              isIconOnly: isNarrow,
-              isLoading: isOpeningBtn,
-              variant: 'secondary',
-              size: 'sm',
-              onClick: () => void openItem(item, cardButtonMode)
-            }),
-            h(Button, {
-              label: isRevealing ? t.openingAction : t.revealFolder,
-              tooltip: t.revealFolder,
-              icon: ICON_FOLDER,
-              isIconOnly: isNarrow,
-              isLoading: isRevealing,
-              variant: 'secondary',
-              size: 'sm',
-              onClick: () => void openItem(item, 'reveal')
-            }),
-            h(Button, {
-              label: t.copyPath,
-              tooltip: t.copyPath,
-              icon: ICON_COPY,
-              isIconOnly: isNarrow,
-              variant: 'ghost',
-              size: 'sm',
-              onClick: () => void copyItemPath(item)
-            }),
-            sectionKind !== 'other'
-              ? h(
-                  'div',
-                  { className: 'dr-ignore-btn' },
-                  h(Button, {
-                    label: t.ignoreDeliverable,
-                    tooltip: t.ignoreDeliverable,
-                    icon: ICON_EYE_OFF,
-                    isIconOnly: true,
-                    variant: 'ghost',
-                    size: 'sm',
-                    onClick: () => void ignoreItem(item)
-                  })
-                )
-              : null
           )
-        )
-      )
     )
   }
 
@@ -982,6 +1069,7 @@ function App() {
       {
         className: `dr-shell${isScanning ? ' dr-loading-active' : ''}${isSwitching ? ' dr-switching-active' : ''}`,
         'data-dr-theme': configuredThemeMode === 'auto' ? undefined : effectiveThemeMode,
+        'data-dr-card-size': cardSize,
         ref: shellRef
       },
       h(
@@ -1013,6 +1101,17 @@ function App() {
           h(
             HStack,
             { gap: 1, align: 'center' },
+            activeTab === 'files' && hasAnyDeliverables
+              ? h(Button, {
+                  label: allSectionsOpen ? t.collapseAll : t.expandAll,
+                  tooltip: allSectionsOpen ? t.collapseAll : t.expandAll,
+                  icon: allSectionsOpen ? ICON_CHEVRONS_UP : ICON_CHEVRONS_DOWN,
+                  isIconOnly: true,
+                  variant: 'ghost',
+                  size: 'sm',
+                  onClick: toggleAllSections
+                })
+              : null,
             h(Button, {
               label: t.locateBtn,
               tooltip: t.locateTip,
@@ -1210,34 +1309,19 @@ function App() {
                                 h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.historySectionTitle),
                                 h(Badge, { variant: 'neutral', label: String(olderHistoryItems.length) })
                               ),
-                              h(
-                                'div',
-                                { className: 'dr-group-actions' },
-                                showHistoryTurnHeaders
-                                  ? h(Button, {
-                                      label: allHistoryTurnsOpen ? t.collapseAll : t.expandAll,
-                                      tooltip: allHistoryTurnsOpen ? t.collapseAll : t.expandAll,
-                                      icon: allHistoryTurnsOpen ? ICON_CHEVRONS_UP : ICON_CHEVRONS_DOWN,
-                                      isIconOnly: isNarrow,
-                                      variant: 'ghost',
-                                      size: 'sm',
-                                      onClick: toggleAllHistoryTurns
-                                    })
-                                  : null,
-                                h(Button, {
-                                  label: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
-                                  tooltip: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
-                                  icon: effectiveHistoryCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
-                                  isIconOnly: true,
-                                  variant: 'ghost',
-                                  size: 'sm',
-                                  'aria-expanded': !effectiveHistoryCollapsed,
-                                  onClick: () => {
-                                    hideTooltipNow()
-                                    setHistoryCollapsed((prev) => !prev)
-                                  }
-                                } as Parameters<typeof Button>[0])
-                              )
+                              h(Button, {
+                                label: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
+                                tooltip: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
+                                icon: effectiveHistoryCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
+                                isIconOnly: true,
+                                variant: 'ghost',
+                                size: 'sm',
+                                'aria-expanded': !effectiveHistoryCollapsed,
+                                onClick: () => {
+                                  hideTooltipNow()
+                                  setHistoryCollapsed((prev) => !prev)
+                                }
+                              } as Parameters<typeof Button>[0])
                             ),
                             ...(effectiveHistoryCollapsed
                               ? []
@@ -1434,21 +1518,41 @@ function App() {
                 h(
                   Card,
                   { variant: 'default', padding: 3 },
-                  h(Selector, {
-                    label: t.lblThemeMode,
-                    description: t.descThemeMode,
-                    value: configuredThemeMode,
-                    width: '100%',
-                    size: 'sm',
-                    options: buildThemeOptions(t),
-                    onChange: async (val: string) => {
-                      const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
-                      await window.orca.plugin.request('deliverables.updateSettings', {
-                        themeMode: nextMode
-                      })
-                      await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
-                    }
-                  })
+                  h(
+                    VStack,
+                    { gap: 3 },
+                    h(Selector, {
+                      label: t.lblThemeMode,
+                      description: t.descThemeMode,
+                      value: configuredThemeMode,
+                      width: '100%',
+                      size: 'sm',
+                      options: buildThemeOptions(t),
+                      onChange: async (val: string) => {
+                        const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          themeMode: nextMode
+                        })
+                        await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
+                      }
+                    }),
+                    h(Divider, {}),
+                    h(Selector, {
+                      label: t.lblCardSize,
+                      description: t.descCardSize,
+                      value: cardSize,
+                      width: '100%',
+                      size: 'sm',
+                      options: buildCardSizeOptions(t),
+                      onChange: async (val: string) => {
+                        const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          cardSize: nextSize
+                        })
+                        await refresh()
+                      }
+                    })
+                  )
                 ),
                 h(
                   'div',

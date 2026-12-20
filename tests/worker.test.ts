@@ -58,17 +58,19 @@ test('separates current session vs history deliverables, freezes during working,
     assert.equal(snap1.otherCount >= 2, true)
     assert.ok(snap1.icons[snap1.historyDeliverables[0].iconKey].includes('<svg'))
 
-    // Disable filtering, filenameClickMode, themeMode, and language via updateSettings
+    // Disable filtering, filenameClickMode, themeMode, cardSize, and language via updateSettings
     const updated = await worker.request('deliverables.updateSettings', {
       filterProcessDeliverables: false,
       filenameClickMode: 'orca',
       themeMode: 'dark',
+      cardSize: 'compact',
       language: 'en'
     })
     assert.equal(updated.ok, true)
     assert.equal(updated.settings.filterProcessDeliverables, false)
     assert.equal(updated.settings.filenameClickMode, 'orca')
     assert.equal(updated.settings.themeMode, 'dark')
+    assert.equal(updated.settings.cardSize, 'compact')
     assert.equal(updated.settings.language, 'en')
 
     // Working agent status must keep cached snapshot frozen without emitting updates

@@ -29,6 +29,52 @@ if (manifest) {
   if (!manifest.version) fail('manifest is missing version')
 }
 
+// Check version consistency across manifest, worker panel, MCP server, READMEs, and changelog
+if (manifest?.version) {
+  const expected = String(manifest.version).trim()
+  const versionChecks = [
+    {
+      file: 'src/panel/panel-ui.ts',
+      re: /const\s+PLUGIN_VERSION\s*=\s*['"]([^'"]+)['"]/,
+      label: 'PLUGIN_VERSION'
+    },
+    {
+      file: 'src/entries/mcp-server.mjs',
+      re: /version:\s*['"]([^'"]+)['"]/,
+      label: 'MCP SERVER_INFO.version'
+    },
+    {
+      file: 'README.md',
+      re: /badge\/version-([0-9]+\.[0-9]+\.[0-9]+)-/,
+      label: 'README.md version badge'
+    },
+    {
+      file: 'README.en.md',
+      re: /badge\/version-([0-9]+\.[0-9]+\.[0-9]+)-/,
+      label: 'README.en.md version badge'
+    },
+    {
+      file: 'docs/更新记录.md',
+      re: /^##\s+v([0-9]+\.[0-9]+\.[0-9]+)\b/m,
+      label: 'changelog latest heading'
+    }
+  ]
+  for (const check of versionChecks) {
+    const full = path.join(root, check.file)
+    if (!fs.existsSync(full)) {
+      fail(`version check missing file: ${check.file}`)
+      continue
+    }
+    const content = fs.readFileSync(full, 'utf8')
+    const match = content.match(check.re)
+    if (!match) {
+      fail(`version check could not find ${check.label} in ${check.file}`)
+    } else if (match[1] !== expected) {
+      fail(`version mismatch in ${check.file} (${check.label}): found ${match[1]}, expected ${expected}`)
+    }
+  }
+}
+
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
 const refs = new Set()
 for (const m of readme.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) refs.add(m[1])
