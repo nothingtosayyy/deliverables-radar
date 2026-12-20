@@ -51,6 +51,14 @@ export interface PanelSettingsState {
   filenameClickMode: FilenameClickMode
 }
 
+export interface HistoryTurnGroup {
+  key: string
+  label: string
+  timestampMs: number
+  source: 'turn' | 'workspace'
+  items: DeliverableViewItem[]
+}
+
 export interface DeliverablesSnapshot {
   workspaceId: string | null
   workspaceName: string
@@ -62,6 +70,7 @@ export interface DeliverablesSnapshot {
   disabledAgent?: DisabledAgentInfo | null
   deliverables: DeliverableViewItem[]
   historyDeliverables: DeliverableViewItem[]
+  historyGroups?: HistoryTurnGroup[]
   others: DeliverableViewItem[]
   otherCount: number
   icons: Record<string, string>
@@ -95,6 +104,10 @@ declare module 'orca' {
     'deliverables.updateSettings': {
       input: Partial<PanelSettingsState>
       output: { ok: boolean; settings: PanelSettingsState }
+    }
+    'deliverables.ignoreFile': {
+      input: { relPath: string }
+      output: { ok: boolean; ignoredPattern: string; settings: PanelSettingsState }
     }
     'deliverables.toggleHook': {
       input: { enable: boolean }

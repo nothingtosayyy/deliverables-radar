@@ -24,6 +24,7 @@ import type {
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
+  HistoryTurnGroup,
   OpenErrorCode,
   OpenMode,
   PanelSettingsState,
@@ -314,6 +315,17 @@ function computeDeliverablesSignature(current: DeliverableViewItem[], history: D
   const c = current.map((d) => `${d.absPath}:${d.mtimeMs}`).join('|')
   const h = history.map((d) => `${d.absPath}:${d.mtimeMs}`).join('|')
   return `${c}||${h}`
+}
+
+function formatTurnLabel(raw: string): string {
+  const clean = String(raw || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`>#]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!clean) return ''
+  return clean.length > 44 ? `${clean.slice(0, 41)}...` : clean
 }
 
 async function getPreferredSessionIds(orca: OrcaWorkerApi, workspaceId: string | null): Promise<string[]> {
@@ -669,6 +681,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         conversationId: null,
         deliverables: [],
         historyDeliverables: [],
+        historyGroups: [],
         others: [],
         otherCount: 0,
         icons: {},
@@ -704,6 +717,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         disabledAgent: { id: activeAgentId, label: getAgentDisplayLabel(activeAgentId) },
         deliverables: [],
         historyDeliverables: [],
+        historyGroups: [],
         others: [],
         otherCount: 0,
         icons: {},
@@ -797,10 +811,62 @@ export default function activate(orca: OrcaWorkerApi): void {
     const currentPrimaryRaw = chosenRanked
       ? chosenRanked.items.filter((x) => x.tier === 'primary').slice(0, settings.maxCards)
       : []
-    const historyPrimaryRaw = (histRanked?.items || [])
-      .filter((x) => x.tier === 'primary')
+    const iconMap: Record<string, string> = {}
+    const claimedHistoryKeys = new Set<string>()
+    const historyGroups: HistoryTurnGroup[] = []
+    let remainingHistoryBudget = settings.maxCards
+    const chosenGroupIndex = chosenGroup ? collected.groups.indexOf(chosenGroup) : -1
+    for (let gi = chosenGroupIndex + 1; gi < collected.groups.length && remainingHistoryBudget > 0; gi += 1) {
+      const group = collected.groups[gi]
+      if (!group.candidates.length) continue
+      const rankedTurn = classifyAndRankDeliverables(group.candidates, {
+        userPrompt: group.userPrompt,
+        extraExcludes: settings.extraExcludedGlobs,
+        includeArchivedVersions: settings.includeArchivedVersions,
+        maxCards: 50
+      })
+      const turnItemsRaw = rankedTurn.items
+        .filter((x) => {
+          if (x.tier !== 'primary') return false
+          const key = normalizePathKey(x.absPath)
+          if (currentKeys.has(key) || claimedHistoryKeys.has(key)) return false
+          return true
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs)
+        .slice(0, remainingHistoryBudget)
+      if (!turnItemsRaw.length) continue
+      for (const item of turnItemsRaw) claimedHistoryKeys.add(normalizePathKey(item.absPath))
+      remainingHistoryBudget -= turnItemsRaw.length
+      const attached = attachIcons(turnItemsRaw, effectiveTheme, iconMap)
+      const label = formatTurnLabel(group.userPrompt)
+      const timestampMs =
+        group.turnCompletedAtMs ||
+        group.turnStartedAtMs ||
+        Math.max(...turnItemsRaw.map((x) => x.mtimeMs || 0))
+      historyGroups.push({
+        key: `turn:${group.turnStartedAtMs || gi}:${label.slice(0, 24)}`,
+        label,
+        timestampMs,
+        source: 'turn',
+        items: attached
+      })
+    }
+    const workspaceFallbackRaw = (histRanked?.items || [])
+      .filter((x) => {
+        if (x.tier !== 'primary') return false
+        return !claimedHistoryKeys.has(normalizePathKey(x.absPath))
+      })
       .sort((a, b) => b.mtimeMs - a.mtimeMs)
-      .slice(0, settings.maxCards)
+      .slice(0, Math.max(0, remainingHistoryBudget))
+    if (workspaceFallbackRaw.length > 0) {
+      historyGroups.push({
+        key: 'workspace:other',
+        label: '',
+        timestampMs: Math.max(...workspaceFallbackRaw.map((x) => x.mtimeMs || 0)),
+        source: 'workspace',
+        items: attachIcons(workspaceFallbackRaw, effectiveTheme, iconMap)
+      })
+    }
     const historyOtherRaw = chosenRanked
       ? (histRanked?.items || []).filter((x) => x.tier !== 'primary')
       : []
@@ -808,10 +874,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       ? chosenRanked.items.filter((x) => x.tier !== 'primary')
       : (histRanked?.items || []).filter((x) => x.tier !== 'primary')
     const allOtherRaw = [...currentOthersRaw, ...historyOtherRaw]
-    const iconMap: Record<string, string> = {}
 
     const deliverables = attachIcons(currentPrimaryRaw, effectiveTheme, iconMap)
-    const historyDeliverables = attachIcons(historyPrimaryRaw, effectiveTheme, iconMap)
+    const historyDeliverables = historyGroups.flatMap((g) => g.items)
     const others = !settings.filterProcessDeliverables
       ? attachIcons(allOtherRaw.slice(0, settings.maxCards), effectiveTheme, iconMap)
       : []
@@ -865,6 +930,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       conversationId: collected.conversationId || null,
       deliverables,
       historyDeliverables,
+      historyGroups,
       others,
       otherCount: allOtherRaw.length,
       icons: iconMap,
@@ -1056,6 +1122,28 @@ export default function activate(orca: OrcaWorkerApi): void {
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     orca.panels.post('deliverables.updated', snap)
     return { ok: true, settings: snap.settings }
+  })
+
+  orca.panels.handle('deliverables.ignoreFile', async (input) => {
+    const rawSettings = await orca.settings.get().catch(() => ({}))
+    const currentSettings = normalizeSettings(rawSettings as Record<string, unknown>)
+    const normalized = String(input?.relPath || '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\/+/, '')
+      .trim()
+    if (!normalized) {
+      const snap =
+        latestSnapshot ||
+        (await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false }))
+      return { ok: false, ignoredPattern: '', settings: snap.settings }
+    }
+    const existing = currentSettings.extraExcludedGlobs
+    const existsLower = new Set(existing.map((p) => p.toLowerCase()))
+    const nextList = existsLower.has(normalized.toLowerCase()) ? existing : [...existing, normalized]
+    await orca.settings.set('extraExcludedGlobs', nextList.join(', '))
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+    orca.panels.post('deliverables.updated', snap)
+    return { ok: true, ignoredPattern: normalized, settings: snap.settings }
   })
 
   orca.panels.handle('deliverables.toggleHook', async (input) => {

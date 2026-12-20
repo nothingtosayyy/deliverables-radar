@@ -28,6 +28,7 @@ import type {
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
+  HistoryTurnGroup,
   OpenErrorCode,
   OpenMode,
   PluginLanguage,
@@ -37,7 +38,7 @@ import { I18N, buildLanguageOptions, buildThemeOptions, resolveLang, type LangSt
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.44'
+const PLUGIN_VERSION = '0.1.45'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -131,6 +132,12 @@ const ICON_CLOSE = makeIcon([
   { tag: 'line', attrs: { x1: '6', y1: '6', x2: '18', y2: '18' } }
 ])
 
+const ICON_EYE_OFF = makeIcon([
+  { tag: 'path', attrs: { d: 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94' } },
+  { tag: 'path', attrs: { d: 'M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19' } },
+  { tag: 'line', attrs: { x1: '1', y1: '1', x2: '23', y2: '23' } }
+])
+
 const ICON_GITHUB = h(
   'svg',
   {
@@ -211,6 +218,7 @@ function App() {
   const [locatedPaths, setLocatedPaths] = useState<string[]>([])
   const [currentCollapsed, setCurrentCollapsed] = useState<boolean>(false)
   const [historyCollapsed, setHistoryCollapsed] = useState<boolean>(true)
+  const [expandedHistoryTurns, setExpandedHistoryTurns] = useState<Record<string, boolean>>({})
   const [aboutOpen, setAboutOpen] = useState<boolean>(false)
   const [aboutClosing, setAboutClosing] = useState<boolean>(false)
   const [integrationInfoOpen, setIntegrationInfoOpen] = useState<boolean>(false)
@@ -549,6 +557,22 @@ function App() {
     }
   }, [notify, t])
 
+  const ignoreItem = useCallback(async (item: DeliverableViewItem) => {
+    try {
+      const res = (await window.orca.plugin.request('deliverables.ignoreFile', {
+        relPath: item.relPath
+      })) as { ok: boolean; ignoredPattern: string }
+      if (res.ok) {
+        notify(t.ignoredToast(item.name), 'info')
+        await refresh()
+      } else {
+        notify(t.ignoreFailed, 'error')
+      }
+    } catch {
+      notify(t.ignoreFailed, 'error')
+    }
+  }, [notify, refresh, t])
+
   const locateFromClipboardOrCurrent = useCallback(async () => {
     if (!snapshot) return
     const allItems = [
@@ -654,6 +678,29 @@ function App() {
     () => (snapshot ? filterItems(snapshot.historyDeliverables || [], query) : []),
     [snapshot, query]
   )
+  const hasSearchQuery = Boolean(query.trim())
+  const historyGroups = useMemo<HistoryTurnGroup[]>(() => {
+    if (!snapshot) return []
+    const rawGroups = snapshot.historyGroups
+    if (rawGroups && rawGroups.length > 0) {
+      return rawGroups
+        .map((group) => ({ ...group, items: filterItems(group.items || [], query) }))
+        .filter((group) => group.items.length > 0)
+    }
+    if (historyItems.length === 0) return []
+    return [
+      {
+        key: 'workspace:other',
+        label: '',
+        timestampMs: Math.max(...historyItems.map((i) => i.mtimeMs || 0)),
+        source: 'workspace',
+        items: historyItems
+      }
+    ]
+  }, [historyItems, query, snapshot])
+  const effectiveHistoryCollapsed = hasSearchQuery ? false : historyCollapsed
+  const showHistoryTurnHeaders =
+    historyGroups.length > 1 || (historyGroups.length === 1 && historyGroups[0].source === 'turn')
   const showRecentFallback =
     currentItems.length > 0 && snapshot?.turnScope === 'recent_session'
   const topItems = currentItems
@@ -762,7 +809,22 @@ function App() {
               variant: 'ghost',
               size: 'sm',
               onClick: () => void copyItemPath(item)
-            })
+            }),
+            sectionKind !== 'other'
+              ? h(
+                  'div',
+                  { className: 'dr-ignore-btn' },
+                  h(Button, {
+                    label: t.ignoreDeliverable,
+                    tooltip: t.ignoreDeliverable,
+                    icon: ICON_EYE_OFF,
+                    isIconOnly: true,
+                    variant: 'ghost',
+                    size: 'sm',
+                    onClick: () => void ignoreItem(item)
+                  })
+                )
+              : null
           )
         )
       )
@@ -1055,17 +1117,61 @@ function App() {
                                 h(Badge, { variant: 'neutral', label: String(olderHistoryItems.length) })
                               ),
                               h(Button, {
-                                label: historyCollapsed ? t.expandTip : t.collapseTip,
-                                tooltip: historyCollapsed ? t.expandTip : t.collapseTip,
-                                icon: historyCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
+                                label: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
+                                tooltip: effectiveHistoryCollapsed ? t.expandTip : t.collapseTip,
+                                icon: effectiveHistoryCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
                                 isIconOnly: true,
                                 variant: 'ghost',
                                 size: 'sm',
-                                'aria-expanded': !historyCollapsed,
+                                'aria-expanded': !effectiveHistoryCollapsed,
                                 onClick: () => setHistoryCollapsed((prev) => !prev)
                               } as Parameters<typeof Button>[0])
                             ),
-                            ...(historyCollapsed ? [] : olderHistoryItems.map((item) => renderFileCard(item, 'history')))
+                            ...(effectiveHistoryCollapsed
+                              ? []
+                              : showHistoryTurnHeaders
+                                ? historyGroups.map((group, idx) => {
+                                    const explicit = expandedHistoryTurns[group.key]
+                                    const isOpen = hasSearchQuery ? true : explicit !== undefined ? explicit : idx === 0
+                                    const groupLabel =
+                                      group.source === 'workspace'
+                                        ? t.historyWorkspaceGroup
+                                        : group.label || t.historyUntitledTurn
+                                    return h(
+                                      'div',
+                                      { key: group.key, className: 'dr-history-turn' },
+                                      h(
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'dr-history-turn-head',
+                                          title: groupLabel,
+                                          'aria-expanded': isOpen,
+                                          onClick: () =>
+                                            setExpandedHistoryTurns((prev) => ({
+                                              ...prev,
+                                              [group.key]: !isOpen
+                                            }))
+                                        },
+                                        h(
+                                          'span',
+                                          { className: 'dr-history-turn-chevron', 'aria-hidden': 'true' },
+                                          isOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT
+                                        ),
+                                        h('span', { className: 'dr-history-turn-label' }, groupLabel),
+                                        h(
+                                          'span',
+                                          { className: 'dr-history-turn-meta' },
+                                          h(Badge, { variant: 'neutral', label: String(group.items.length) }),
+                                          group.timestampMs > 0
+                                            ? h('span', null, formatRelative(group.timestampMs, t))
+                                            : null
+                                        )
+                                      ),
+                                      ...(isOpen ? group.items.map((item) => renderFileCard(item, 'history')) : [])
+                                    )
+                                  })
+                                : olderHistoryItems.map((item) => renderFileCard(item, 'history')))
                           )
                         : null,
                       others.length > 0

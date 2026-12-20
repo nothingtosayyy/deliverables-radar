@@ -4,6 +4,7 @@ export function getDefaultSessionRoots(): string[]
 export function normalizePathKey(p: string): string
 export function extractCleanUserPrompt(raw: string): string
 export function extractFileTokensFromText(text: string): string[]
+export function cleanResponseSnippet(rawLine: string, fileName?: string): string
 export function extractSnippetForFile(responseText: string, fileName: string): string
 export function isTurnCompleted(turnSteps: unknown[]): boolean
 export function findMatchingTranscript(

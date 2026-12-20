@@ -116,6 +116,56 @@ export function extractFileTokensFromText(text) {
 }
 
 /**
+ * Clean a raw response line into a concise, link-free deliverable snippet.
+ * Strips complete and truncated Markdown links, bare URLs, and dangling absolute path fragments.
+ * @param {string} rawLine
+ * @param {string} [fileName]
+ * @returns {string}
+ */
+export function cleanResponseSnippet(rawLine, fileName = '') {
+  if (!rawLine) return ''
+  let text = String(rawLine)
+  // Unwrap complete Markdown links: [label](url) -> label
+  text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  // Unwrap truncated Markdown links whose closing ')' was cut off at line end
+  text = text.replace(/\[([^\]]+)\]\([^)]*$/g, '$1')
+  // Track whether a leading truncated link/path fragment (e.g. "/dir/a.md) 与 ...") was stripped
+  let strippedLeadingLink = false
+  text = text.replace(/^(?:\s*(?:file|https?):\/\/[^\s)]+\)?|\s*[^(\s]*[\\/][^()\s]+\))\s*/i, () => {
+    strippedLeadingLink = true
+    return ''
+  })
+  while (/^\s*[^(\s]*[\\/][^()\s]+\)\s*/.test(text)) {
+    strippedLeadingLink = true
+    text = text.replace(/^\s*[^(\s]*[\\/][^()\s]+\)\s*/, '')
+  }
+  // Remove inline file:// or http(s):// URLs and bare Windows/POSIX absolute paths
+  text = text
+    .replace(/(?:file|https?):\/\/[^\s)]+\)?/gi, ' ')
+    .replace(/[A-Za-z]:[\\/][^\s),;，；]+\)?/g, ' ')
+    .replace(/[*_`>#]/g, ' ')
+    .replace(/^\s*[-•*]\s+/, '')
+    .replace(/^\s*[·:：,，、;；)\]]+\s*/, '')
+  if (strippedLeadingLink) {
+    text = text.replace(/^\s*(?:与|和|及|and)\s+/i, '')
+  }
+  let clean = text.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  // Avoid repeating just the bare filename with surrounding punctuation/quotes
+  const normBare = (s) =>
+    String(s || '')
+      .replace(/[\s。.,，、:：;；!！?？()（）「」『』"'`]/g, '')
+      .toLowerCase()
+  const bareTarget = normBare(fileName)
+  const bareClean = normBare(clean)
+  if (bareClean.length < 3 || (bareTarget && bareClean === bareTarget)) return ''
+  if (clean.length > 76) {
+    clean = `${clean.slice(0, 73)}...`
+  }
+  return clean
+}
+
+/**
  * Extract a concise acceptance snippet near a mentioned filename inside the model's final response.
  * @param {string} responseText
  * @param {string} fileName
@@ -128,14 +178,7 @@ export function extractSnippetForFile(responseText, fileName) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
     if (!line.toLowerCase().includes(target)) continue
-    let clean = line
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/[*_`>#]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (clean.length > 76) {
-      clean = `${clean.slice(0, 73)}...`
-    }
+    const clean = cleanResponseSnippet(line, fileName)
     if (clean) return clean
   }
   return ''

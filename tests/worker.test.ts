@@ -302,3 +302,126 @@ test('per-agent master switch disables right sidebar for that agent and re-enabl
     fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })
+
+test('groups older transcript turns into historyGroups ahead of workspace fallback', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-hist-groups-'))
+  const wsDir = path.join(tmpRoot, 'ws')
+  const fakeHome = path.join(tmpRoot, 'home')
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  const prevAppData = process.env.APPDATA
+  try {
+    fs.mkdirSync(wsDir, { recursive: true })
+    const projDir = path.join(fakeHome, '.qoder', 'projects', 'C--fake')
+    fs.mkdirSync(projDir, { recursive: true })
+    const f1 = path.join(wsDir, '架构图.html')
+    const f2 = path.join(wsDir, '预算表.xlsx')
+    const f3 = path.join(wsDir, '旧方案.docx')
+    const f4 = path.join(wsDir, '遗留笔记.md')
+    fs.writeFileSync(f1, '<html></html>')
+    fs.writeFileSync(f2, 'xlsx')
+    fs.writeFileSync(f3, 'docx')
+    fs.writeFileSync(f4, '# legacy')
+    const lines = [
+      { type: 'user', timestamp: '2026-12-01T01:00:00.000Z', cwd: wsDir, message: { role: 'user', content: '起草旧方案 docx' } },
+      { type: 'assistant', timestamp: '2026-12-01T01:00:05.000Z', cwd: wsDir, message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: f3 } }] } },
+      { type: 'assistant', timestamp: '2026-12-01T01:00:08.000Z', cwd: wsDir, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: '已完成 旧方案.docx' }] } },
+      { type: 'user', timestamp: '2026-12-01T02:00:00.000Z', cwd: wsDir, message: { role: 'user', content: '整理预算表 xlsx' } },
+      { type: 'assistant', timestamp: '2026-12-01T02:00:05.000Z', cwd: wsDir, message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't2', name: 'Write', input: { file_path: f2 } }] } },
+      { type: 'assistant', timestamp: '2026-12-01T02:00:08.000Z', cwd: wsDir, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: '已完成 预算表.xlsx' }] } },
+      { type: 'user', timestamp: '2026-12-01T03:00:00.000Z', cwd: wsDir, message: { role: 'user', content: '绘制架构图 html' } },
+      { type: 'assistant', timestamp: '2026-12-01T03:00:05.000Z', cwd: wsDir, message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't3', name: 'Write', input: { file_path: f1 } }] } },
+      { type: 'assistant', timestamp: '2026-12-01T03:00:08.000Z', cwd: wsDir, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: '已完成 架构图.html' }] } }
+    ]
+    fs.writeFileSync(path.join(projDir, 'sess-3turns.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n'), 'utf8')
+
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+    process.env.APPDATA = path.join(fakeHome, 'AppData', 'Roaming')
+
+    const host = mockHost({
+      settings: { scanAgySessions: true, filterProcessDeliverables: true },
+      results: {
+        'workspace.readContext': { workspaceId: 'ws-h', branch: 'main', displayName: 'HistRepo', terminals: [] },
+        'workspace.list': {
+          workspaces: [{ id: 'ws-h', kind: 'folder', name: 'HistRepo', path: wsDir, branch: 'main', hostId: 'local' }],
+          truncated: false
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    const snap = await worker.request('deliverables.scan', { theme: 'light', forceRefresh: true })
+    assert.deepEqual(snap.deliverables.map((d) => d.name), ['架构图.html'])
+    assert.ok(Array.isArray(snap.historyGroups) && snap.historyGroups.length === 3)
+    assert.equal(snap.historyGroups![0].source, 'turn')
+    assert.ok(snap.historyGroups![0].label.includes('整理预算表'))
+    assert.deepEqual(snap.historyGroups![0].items.map((d) => d.name), ['预算表.xlsx'])
+    assert.equal(snap.historyGroups![1].source, 'turn')
+    assert.ok(snap.historyGroups![1].label.includes('起草旧方案'))
+    assert.deepEqual(snap.historyGroups![1].items.map((d) => d.name), ['旧方案.docx'])
+    assert.equal(snap.historyGroups![2].source, 'workspace')
+    assert.deepEqual(snap.historyGroups![2].items.map((d) => d.name), ['遗留笔记.md'])
+    assert.deepEqual(
+      snap.historyDeliverables.map((d) => d.name),
+      snap.historyGroups!.flatMap((g) => g.items.map((d) => d.name))
+    )
+    await worker.deactivate()
+  } finally {
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    if (prevAppData === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevAppData
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+})
+
+test('deliverables.ignoreFile appends normalized relPath to extraExcludedGlobs and filters it out', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-ignore-file-'))
+  const wsDir = path.join(tmpRoot, 'ws')
+  const fakeHome = path.join(tmpRoot, 'home')
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  try {
+    fs.mkdirSync(path.join(wsDir, 'docs'), { recursive: true })
+    fs.mkdirSync(fakeHome, { recursive: true })
+    fs.writeFileSync(path.join(wsDir, 'docs', 'noise.md'), '# noise')
+    fs.writeFileSync(path.join(wsDir, 'docs', 'keep.md'), '# keep')
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+
+    const host = mockHost({
+      settings: { scanAgySessions: false, extraExcludedGlobs: 'draft/' },
+      results: {
+        'workspace.readContext': { workspaceId: 'ws-i', branch: 'main', displayName: 'IgnoreRepo', terminals: [] },
+        'workspace.list': {
+          workspaces: [{ id: 'ws-i', kind: 'folder', name: 'IgnoreRepo', path: wsDir, branch: 'main', hostId: 'local' }],
+          truncated: false
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    const before = await worker.request('deliverables.scan', { theme: 'light' })
+    assert.equal(before.historyDeliverables.some((d) => d.name === 'noise.md'), true)
+
+    const ig1 = await worker.request('deliverables.ignoreFile', { relPath: '.\\docs\\noise.md' })
+    assert.equal(ig1.ok, true)
+    assert.equal(ig1.ignoredPattern, 'docs/noise.md')
+
+    // Calling again should not duplicate the pattern
+    const ig2 = await worker.request('deliverables.ignoreFile', { relPath: 'docs/noise.md' })
+    assert.equal(ig2.ok, true)
+
+    const after = await worker.request('deliverables.scan', { theme: 'light', forceRefresh: true })
+    assert.equal(after.historyDeliverables.some((d) => d.name === 'noise.md'), false)
+    assert.equal(after.historyDeliverables.some((d) => d.name === 'keep.md'), true)
+    await worker.deactivate()
+  } finally {
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+})

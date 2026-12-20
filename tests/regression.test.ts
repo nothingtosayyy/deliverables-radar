@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
-import { collectDeliverableTurnGroups, findMatchingTranscript } from '../src/core/collector.mjs'
+import { cleanResponseSnippet, collectDeliverableTurnGroups, findMatchingTranscript } from '../src/core/collector.mjs'
 import { classifyAndRankDeliverables } from '../src/core/classifier.mjs'
 import { renderDeliverablesHtml } from '../src/core/card-html.mjs'
 import { I18N, SUPPORTED_EXPLICIT_LANGUAGES, normalizePluginLanguage, resolveLang } from '../src/panel/i18n'
@@ -213,4 +213,27 @@ test('panel scroll containers reserve scrollbar gutter to prevent card width shi
     assert.ok(body.includes('scrollbar-color:'), `${name} should set scrollbar-color`)
   }
   assert.ok(html.includes('@supports not (scrollbar-color: auto)'), 'missing legacy scrollbar fallback')
+})
+
+test('cleanResponseSnippet strips complete/truncated markdown links and bare filenames', () => {
+  assert.equal(
+    cleanResponseSnippet(
+      '/日常/deliverables-radar/README.en.md) 与 更新记录.md（补充 4 项原生进阶设置说明）。',
+      '更新记录.md'
+    ),
+    '更新记录.md（补充 4 项原生进阶设置说明）。'
+  )
+  assert.equal(
+    cleanResponseSnippet(
+      '同步更新 [README.md](file:///C:/Users/demo/README.md) 与 [更新记录.md](file:///C:/Users/demo/docs/更新记录.md)',
+      'README.md'
+    ),
+    '同步更新 README.md 与 更新记录.md'
+  )
+  assert.equal(
+    cleanResponseSnippet('已导出 [报告.docx](file:///C:/Users/demo/报告.docx', '报告.docx'),
+    '已导出 报告.docx'
+  )
+  assert.equal(cleanResponseSnippet('已生成 C:\\Users\\demo\\plan.xlsx 完成', 'plan.xlsx'), '已生成 完成')
+  assert.equal(cleanResponseSnippet('`README.md`。', 'README.md'), '')
 })
