@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.48",
+  "version": "0.1.49",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
@@ -108,8 +108,8 @@
     "settings": [
       {
         "key": "filenameClickMode",
-        "title": "点击文件名称时",
-        "description": "选择直接点击列表文件名称时的打开方式；卡片动作按钮会自动切换为另一种打开方式。",
+        "title": "点击文件名",
+        "description": "卡片主按钮会自动切为另一种打开方式。",
         "type": "string",
         "default": "system",
         "enum": [
@@ -117,21 +117,21 @@
           "orca"
         ],
         "enumLabels": [
-          "用默认应用打开",
-          "Orca内打开"
+          "默认应用",
+          "Orca 内"
         ]
       },
       {
         "key": "filterProcessDeliverables",
-        "title": "过滤过程交付物",
-        "description": "默认开启，隐藏过程脚本、内部源码模块、辅助图片等非正式交付物；关闭后一并显示。",
+        "title": "隐藏过程文件",
+        "description": "折叠脚本、模板与临时文件。",
         "type": "boolean",
         "default": true
       },
       {
         "key": "themeMode",
-        "title": "主题外观",
-        "description": "设置交付物面板、文件图标与卡片的深浅色模式（默认跟随 Orca）。",
+        "title": "主题",
+        "description": "切换面板、图标与卡片深浅色。",
         "type": "string",
         "default": "auto",
         "enum": [
@@ -148,7 +148,7 @@
       {
         "key": "cardSize",
         "title": "卡片大小",
-        "description": "调整交付物卡片的信息密度与尺寸：小（紧凑单行）、中（标准平衡）、大（完整详情）。",
+        "description": "调整卡片尺寸与信息密度。",
         "type": "string",
         "default": "medium",
         "enum": [
@@ -157,15 +157,15 @@
           "large"
         ],
         "enumLabels": [
-          "小（紧凑）",
-          "中（标准）",
-          "大（详细）"
+          "小",
+          "中",
+          "大"
         ]
       },
       {
         "key": "language",
-        "title": "插件语言",
-        "description": "设置插件面板与状态栏的显示语言。",
+        "title": "语言",
+        "description": "设置界面与卡片显示语言。",
         "type": "string",
         "default": "auto",
         "enum": [
@@ -209,12 +209,11 @@
       },
       {
         "key": "chatCardMaxItems",
-        "title": "对话卡片直接展示数量",
-        "description": "对话末尾卡片默认直接展示的交付物上限（默认 5，超出部分自动折叠到卡片内）。",
+        "title": "卡片展示数",
+        "description": "对话卡片默认展开条数，填 0 为不限（默认 5）。",
         "type": "integer",
         "default": 5,
-        "minimum": 1,
-        "maximum": 20
+        "minimum": 0
       },
       {
         "key": "scanAgySessions",

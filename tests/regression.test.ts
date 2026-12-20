@@ -304,3 +304,33 @@ test('isHardIgnoredPath matches file: rules strictly without affecting same-name
   assert.equal(isHardIgnoredPath('README.md', rules, otherWsReadme), false)
   assert.equal(isHardIgnoredPath('draft/note.md', rules, path.resolve('/ws-a/draft/note.md')), true)
 })
+
+test('chat card treats maxVisibleItems=0 as unlimited and panel header uses product name', () => {
+  const items = Array.from({ length: 8 }, (_, i) => ({
+    absPath: `/ws/out-${i + 1}.md`,
+    relPath: `out-${i + 1}.md`,
+    name: `out-${i + 1}.md`,
+    ext: '.md',
+    formatLabel: 'MD',
+    sizeBytes: 50,
+    sizeLabel: '50 B',
+    mtimeMs: i + 1,
+    tier: 'primary' as const,
+    roleKey: 'doc',
+    roleLabel: '文档',
+    score: 50,
+    summary: 'MD · 50 B',
+    reason: '文档'
+  }))
+  const html = renderDeliverablesHtml({
+    deliverables: items,
+    suppressed: [],
+    intent: 'doc_report',
+    maxVisibleItems: 0
+  })
+  assert.equal(html.includes('<details class="overflow-fold">'), false)
+  assert.ok(html.includes('out-8.md'))
+  const ui = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel-ui.ts'), 'utf8')
+  assert.ok(ui.includes("h(Text, { type: 'large', weight: 'bold' }, 'Deliverables Radar')"))
+  assert.equal(ui.includes('h(Text, { type: \'large\', weight: \'bold\' }, t.title)'), false)
+})

@@ -274,9 +274,13 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
     raw.themeMode === 'light' || raw.themeMode === 'dark' ? raw.themeMode : 'auto'
   const cardSize: CardSize =
     raw.cardSize === 'compact' || raw.cardSize === 'large' ? raw.cardSize : 'medium'
-  const rawChatMax = Number(raw.chatCardMaxItems)
-  const chatCardMaxItems =
-    Number.isFinite(rawChatMax) && rawChatMax >= 1 ? Math.min(20, Math.round(rawChatMax)) : 5
+  const rawChatMax = raw.chatCardMaxItems
+  const parsedChatMax = rawChatMax === undefined || rawChatMax === null || rawChatMax === '' ? NaN : Number(rawChatMax)
+  const chatCardMaxItems = !Number.isFinite(parsedChatMax)
+    ? 5
+    : parsedChatMax <= 0
+      ? 0
+      : Math.min(200, Math.round(parsedChatMax))
   const filenameClickMode: FilenameClickMode =
     raw.filenameClickMode === 'orca' ? 'orca' : 'system'
   const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''

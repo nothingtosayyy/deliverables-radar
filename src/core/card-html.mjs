@@ -202,8 +202,13 @@ export function renderDeliverablesHtml(result) {
   const cardLang = normalizeCardLang(result.lang)
   const tr = CARD_I18N[cardLang]
   const themeMode = result.themeMode === 'light' || result.themeMode === 'dark' ? result.themeMode : 'auto'
-  const rawMax = Number(result.maxVisibleItems)
-  const maxVisible = Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(20, Math.round(rawMax)) : 5
+  const rawMax = result.maxVisibleItems === undefined || result.maxVisibleItems === null ? 5 : Number(result.maxVisibleItems)
+  const isUnlimited = Number.isFinite(rawMax) && rawMax <= 0
+  const maxVisible = isUnlimited
+    ? deliverables.length
+    : Number.isFinite(rawMax) && rawMax >= 1
+      ? Math.min(200, Math.round(rawMax))
+      : 5
   const visibleDeliverables = deliverables.slice(0, maxVisible)
   const overflowDeliverables = deliverables.slice(maxVisible)
 

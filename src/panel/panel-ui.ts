@@ -46,7 +46,7 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.48'
+const PLUGIN_VERSION = '0.1.49'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -1130,17 +1130,7 @@ function App() {
           h(
             VStack,
             { gap: 0.5 },
-            h(
-              HStack,
-              { gap: 2, align: 'center' },
-              h(Text, { type: 'large', weight: 'bold' }, t.title),
-              snapshot && snapshot.deliverables.length + snapshot.historyDeliverables.length > 0
-                ? h(Badge, {
-                    variant: 'blue',
-                    label: String(snapshot.deliverables.length + snapshot.historyDeliverables.length)
-                  })
-                : null
-            ),
+            h(Text, { type: 'large', weight: 'bold' }, 'Deliverables Radar'),
             h(
               Text,
               { type: 'supporting', size: 'xsm', color: 'secondary', maxLines: 1 },
@@ -1458,6 +1448,65 @@ function App() {
                 h(
                   'div',
                   { className: 'dr-sec-title' },
+                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secTheme)
+                ),
+                h(
+                  Card,
+                  { variant: 'default', padding: 3 },
+                  h(
+                    VStack,
+                    { gap: 3 },
+                    h(Selector, {
+                      label: t.lblThemeMode,
+                      description: t.descThemeMode,
+                      value: configuredThemeMode,
+                      width: '100%',
+                      size: 'sm',
+                      options: buildThemeOptions(t),
+                      onChange: async (val: string) => {
+                        const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          themeMode: nextMode
+                        })
+                        await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
+                      }
+                    }),
+                    h(Divider, {}),
+                    h(Selector, {
+                      label: t.lblCardSize,
+                      description: t.descCardSize,
+                      value: cardSize,
+                      width: '100%',
+                      size: 'sm',
+                      options: buildCardSizeOptions(t),
+                      onChange: async (val: string) => {
+                        const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          cardSize: nextSize
+                        })
+                        await refresh()
+                      }
+                    }),
+                    h(Divider, {}),
+                    h(Selector, {
+                      label: t.lblLanguage,
+                      description: t.descLanguage,
+                      value: snapshot?.settings?.language || 'auto',
+                      width: '100%',
+                      size: 'sm',
+                      options: buildLanguageOptions(t),
+                      onChange: async (val: string) => {
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          language: val as PluginLanguage
+                        })
+                        await refresh()
+                      }
+                    })
+                  )
+                ),
+                h(
+                  'div',
+                  { className: 'dr-sec-title' },
                   h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secOpening)
                 ),
                 h(
@@ -1513,7 +1562,10 @@ function App() {
                       value: String(snapshot?.settings?.chatCardMaxItems ?? 5),
                       width: '100%',
                       size: 'sm',
-                      options: [3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) })),
+                      options: [
+                        ...[3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) })),
+                        { value: '0', label: t.optUnlimited }
+                      ],
                       onChange: async (val: string) => {
                         const parsed = Number(val)
                         if (!Number.isFinite(parsed)) return
@@ -1614,73 +1666,6 @@ function App() {
                         )
                       : null
                   )
-                ),
-                h(
-                  'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secTheme)
-                ),
-                h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(
-                    VStack,
-                    { gap: 3 },
-                    h(Selector, {
-                      label: t.lblThemeMode,
-                      description: t.descThemeMode,
-                      value: configuredThemeMode,
-                      width: '100%',
-                      size: 'sm',
-                      options: buildThemeOptions(t),
-                      onChange: async (val: string) => {
-                        const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          themeMode: nextMode
-                        })
-                        await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
-                      }
-                    }),
-                    h(Divider, {}),
-                    h(Selector, {
-                      label: t.lblCardSize,
-                      description: t.descCardSize,
-                      value: cardSize,
-                      width: '100%',
-                      size: 'sm',
-                      options: buildCardSizeOptions(t),
-                      onChange: async (val: string) => {
-                        const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          cardSize: nextSize
-                        })
-                        await refresh()
-                      }
-                    })
-                  )
-                ),
-                h(
-                  'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secLanguage)
-                ),
-                h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(Selector, {
-                    label: t.lblLanguage,
-                    description: t.descLanguage,
-                    value: snapshot?.settings?.language || 'auto',
-                    width: '100%',
-                    size: 'sm',
-                    options: buildLanguageOptions(t),
-                    onChange: async (val: string) => {
-                      await window.orca.plugin.request('deliverables.updateSettings', {
-                        language: val as PluginLanguage
-                      })
-                      await refresh()
-                    }
-                  })
                 ),
                 h(
                   'div',

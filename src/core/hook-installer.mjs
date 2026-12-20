@@ -92,9 +92,11 @@ const SUPPORTED_PREF_LANGUAGES = new Set([
 ])
 
 function normalizeChatCardMaxItems(raw) {
+  if (raw === undefined || raw === null || raw === '') return 5
   const n = Number(raw)
   if (!Number.isFinite(n)) return 5
-  return Math.max(1, Math.min(20, Math.round(n)))
+  if (n <= 0) return 0
+  return Math.max(1, Math.min(200, Math.round(n)))
 }
 
 export function readGlobalPrefs(homeDir = os.homedir()) {
