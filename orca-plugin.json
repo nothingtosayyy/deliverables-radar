@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
@@ -206,6 +206,15 @@
         "default": 16,
         "minimum": 1,
         "maximum": 50
+      },
+      {
+        "key": "chatCardMaxItems",
+        "title": "对话卡片直接展示数量",
+        "description": "对话末尾卡片默认直接展示的交付物上限（默认 5，超出部分自动折叠到卡片内）。",
+        "type": "integer",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 20
       },
       {
         "key": "scanAgySessions",

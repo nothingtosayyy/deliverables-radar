@@ -171,7 +171,8 @@ async function main() {
     intent: ranked.intent,
     conversationId: sessionId || collected.conversationId,
     lang: prefs.language,
-    themeMode: prefs.themeMode
+    themeMode: prefs.themeMode,
+    maxVisibleItems: prefs.chatCardMaxItems
   })
 
   const instruction = visual.visualTag

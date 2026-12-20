@@ -1232,7 +1232,7 @@ export function scanWorkspaceFiles(workspacePath, options = {}) {
       if (results.length >= maxFiles) break
       const absPath = path.join(next.dir, entry.name)
       const relPath = path.relative(workspacePath, absPath)
-      if (isHardIgnoredPath(relPath, extraExcludes)) continue
+      if (isHardIgnoredPath(relPath, extraExcludes, absPath)) continue
       if (entry.isDirectory()) {
         if (next.depth < maxDepth) {
           queue.push({ dir: absPath, depth: next.depth + 1 })

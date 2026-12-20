@@ -91,15 +91,22 @@ const SUPPORTED_PREF_LANGUAGES = new Set([
   'es'
 ])
 
+function normalizeChatCardMaxItems(raw) {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return 5
+  return Math.max(1, Math.min(20, Math.round(n)))
+}
+
 export function readGlobalPrefs(homeDir = os.homedir()) {
   const file = getGlobalPrefsPath(homeDir)
-  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark' }} */
+  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }} */
   const defaults = {
     tailCardOpenMode: 'last',
     lastTailOpenMode: 'system',
     disabledAgents: [],
     language: 'auto',
-    themeMode: 'auto'
+    themeMode: 'auto',
+    chatCardMaxItems: 5
   }
   if (!fs.existsSync(file)) return defaults
   try {
@@ -116,7 +123,8 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
       lastTailOpenMode: last === 'orca' || last === 'system' ? last : 'system',
       disabledAgents,
       language: SUPPORTED_PREF_LANGUAGES.has(langRaw) ? langRaw : 'auto',
-      themeMode: themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'auto'
+      themeMode: themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'auto',
+      chatCardMaxItems: normalizeChatCardMaxItems(parsed?.chatCardMaxItems)
     }
   } catch {
     return defaults
@@ -125,9 +133,9 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
 
 /**
  * Persist global Deliverables Radar preferences cleanly.
- * @param {Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[] }>} patch
+ * @param {Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }>} patch
  * @param {string} [homeDir]
- * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[] }}
+ * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }}
  */
 export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
   const current = readGlobalPrefs(homeDir)
@@ -150,7 +158,11 @@ export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
     themeMode:
       patch?.themeMode === 'light' || patch?.themeMode === 'dark' || patch?.themeMode === 'auto'
         ? patch.themeMode
-        : current.themeMode
+        : current.themeMode,
+    chatCardMaxItems:
+      patch?.chatCardMaxItems !== undefined
+        ? normalizeChatCardMaxItems(patch.chatCardMaxItems)
+        : current.chatCardMaxItems
   }
   try {
     const dir = getDeliverablesIndexDir(homeDir)

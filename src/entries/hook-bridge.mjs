@@ -148,7 +148,8 @@ async function main() {
           intent: ranked.intent,
           conversationId: input.conversationId || collected.conversationId,
           lang: prefs.language,
-          themeMode: prefs.themeMode
+          themeMode: prefs.themeMode,
+          maxVisibleItems: prefs.chatCardMaxItems
         })
         if (visual.visualTag) {
           try {

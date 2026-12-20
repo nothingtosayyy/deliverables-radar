@@ -274,6 +274,9 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
     raw.themeMode === 'light' || raw.themeMode === 'dark' ? raw.themeMode : 'auto'
   const cardSize: CardSize =
     raw.cardSize === 'compact' || raw.cardSize === 'large' ? raw.cardSize : 'medium'
+  const rawChatMax = Number(raw.chatCardMaxItems)
+  const chatCardMaxItems =
+    Number.isFinite(rawChatMax) && rawChatMax >= 1 ? Math.min(20, Math.round(rawChatMax)) : 5
   const filenameClickMode: FilenameClickMode =
     raw.filenameClickMode === 'orca' ? 'orca' : 'system'
   const extraRaw = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs : ''
@@ -287,6 +290,7 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
     language,
     themeMode,
     cardSize,
+    chatCardMaxItems,
     filenameClickMode,
     includeArchivedVersions: raw.includeArchivedVersions === true,
     maxCards: Number.isFinite(maxCards) && maxCards > 0 ? Math.min(maxCards, 50) : 16,
@@ -631,11 +635,22 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   }
 
-  function syncGlobalPrefs(settings: Pick<WorkerSettings, 'language' | 'themeMode'>) {
+  function syncGlobalPrefs(settings: Pick<WorkerSettings, 'language' | 'themeMode' | 'chatCardMaxItems'>) {
     const home = os.homedir()
     const current = readGlobalPrefs(home)
-    if (current.language !== settings.language || current.themeMode !== settings.themeMode) {
-      writeGlobalPrefs({ language: settings.language, themeMode: settings.themeMode }, home)
+    if (
+      current.language !== settings.language ||
+      current.themeMode !== settings.themeMode ||
+      current.chatCardMaxItems !== settings.chatCardMaxItems
+    ) {
+      writeGlobalPrefs(
+        {
+          language: settings.language,
+          themeMode: settings.themeMode,
+          chatCardMaxItems: settings.chatCardMaxItems
+        },
+        home
+      )
     }
   }
   const busyWorkspaces = new Set<string>()
@@ -670,6 +685,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       language: settings.language,
       themeMode: settings.themeMode,
       cardSize: settings.cardSize,
+      chatCardMaxItems: settings.chatCardMaxItems,
+      extraExcludedGlobs: settings.extraExcludedGlobs,
       filenameClickMode: settings.filenameClickMode
     }
     const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)
@@ -1113,12 +1130,19 @@ export default function activate(orca: OrcaWorkerApi): void {
         await orca.settings.set(key, val as import('orca/worker').JsonValue)
       }
     }
-    if (typeof input?.language === 'string' || typeof input?.themeMode === 'string') {
+    if (
+      typeof input?.language === 'string' ||
+      typeof input?.themeMode === 'string' ||
+      typeof input?.chatCardMaxItems === 'number'
+    ) {
       writeGlobalPrefs(
         {
           ...(typeof input?.language === 'string' ? { language: input.language } : {}),
           ...(input?.themeMode === 'auto' || input?.themeMode === 'light' || input?.themeMode === 'dark'
             ? { themeMode: input.themeMode }
+            : {}),
+          ...(typeof input?.chatCardMaxItems === 'number'
+            ? { chatCardMaxItems: input.chatCardMaxItems }
             : {})
         },
         os.homedir()
@@ -1132,11 +1156,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('deliverables.ignoreFile', async (input) => {
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const currentSettings = normalizeSettings(rawSettings as Record<string, unknown>)
-    const normalized = String(input?.relPath || '')
+    const absRaw = String(input?.absPath || '').trim()
+    const relNormalized = String(input?.relPath || '')
       .replace(/\\/g, '/')
       .replace(/^\.\/+/, '')
       .trim()
-    if (!normalized) {
+    const rulePattern = absRaw
+      ? `file:${path.resolve(absRaw).replace(/\\/g, '/')}`
+      : relNormalized
+    if (!rulePattern) {
       const snap =
         latestSnapshot ||
         (await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false }))
@@ -1144,11 +1172,30 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     const existing = currentSettings.extraExcludedGlobs
     const existsLower = new Set(existing.map((p) => p.toLowerCase()))
-    const nextList = existsLower.has(normalized.toLowerCase()) ? existing : [...existing, normalized]
+    const nextList = existsLower.has(rulePattern.toLowerCase()) ? existing : [...existing, rulePattern]
     await orca.settings.set('extraExcludedGlobs', nextList.join(', '))
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     orca.panels.post('deliverables.updated', snap)
-    return { ok: true, ignoredPattern: normalized, settings: snap.settings }
+    return { ok: true, ignoredPattern: rulePattern, settings: snap.settings }
+  })
+
+  orca.panels.handle('deliverables.unignoreFile', async (input) => {
+    const rawSettings = await orca.settings.get().catch(() => ({}))
+    const currentSettings = normalizeSettings(rawSettings as Record<string, unknown>)
+    const targetLower = String(input?.pattern || '').trim().toLowerCase()
+    if (!targetLower) {
+      const snap =
+        latestSnapshot ||
+        (await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false }))
+      return { ok: false, settings: snap.settings }
+    }
+    const nextList = currentSettings.extraExcludedGlobs.filter(
+      (p) => p.trim().toLowerCase() !== targetLower
+    )
+    await orca.settings.set('extraExcludedGlobs', nextList.join(', '))
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+    orca.panels.post('deliverables.updated', snap)
+    return { ok: true, settings: snap.settings }
   })
 
   orca.panels.handle('deliverables.toggleHook', async (input) => {

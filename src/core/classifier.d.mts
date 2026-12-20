@@ -42,7 +42,7 @@ export interface ClassificationResult {
 
 export function formatBytes(bytes: number): string
 export function detectIntent(promptText: string): IntentKind
-export function isHardIgnoredPath(relPath: string, extraExcludes?: string[]): boolean
+export function isHardIgnoredPath(relPath: string, extraExcludes?: string[], absPath?: string): boolean
 export function parseVersionToken(name: string): { stem: string; versionNum: number; isFinal: boolean } | null
 export function classifyAndRankDeliverables(
   candidates: CandidateFile[],

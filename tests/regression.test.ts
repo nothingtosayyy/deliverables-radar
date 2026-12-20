@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import { cleanResponseSnippet, collectDeliverableTurnGroups, findMatchingTranscript } from '../src/core/collector.mjs'
-import { classifyAndRankDeliverables } from '../src/core/classifier.mjs'
+import { classifyAndRankDeliverables, isHardIgnoredPath } from '../src/core/classifier.mjs'
 import { renderDeliverablesHtml } from '../src/core/card-html.mjs'
 import { I18N, SUPPORTED_EXPLICIT_LANGUAGES, normalizePluginLanguage, resolveLang } from '../src/panel/i18n'
 
@@ -262,4 +262,45 @@ test('check-repo script verifies version consistency across all 6 locations', ()
   ]) {
     assert.ok(script.includes(needle), `missing version check for ${needle}`)
   }
+})
+
+test('chat card folds overflow deliverables beyond maxVisibleItems (default 5)', () => {
+  const items = Array.from({ length: 7 }, (_, i) => ({
+    absPath: `/ws/doc-${i + 1}.md`,
+    relPath: `doc-${i + 1}.md`,
+    name: `doc-${i + 1}.md`,
+    ext: '.md',
+    formatLabel: 'MD',
+    sizeBytes: 100,
+    sizeLabel: '100 B',
+    mtimeMs: i + 1,
+    tier: 'primary' as const,
+    roleKey: 'doc',
+    roleLabel: '文档',
+    score: 50,
+    summary: 'MD · 100 B',
+    reason: '文档'
+  }))
+  const html = renderDeliverablesHtml({ deliverables: items, suppressed: [], intent: 'doc_report' })
+  assert.ok(html.includes('class="overflow-fold"'), 'missing overflow-fold details block')
+  assert.ok(html.includes('展开其余 2 项交付物'), 'expected 2 folded overflow items for default limit 5')
+  assert.ok(html.includes('doc-7.md'), 'overflow item should stay inside the card markup')
+  const htmlExpandedLimit = renderDeliverablesHtml({
+    deliverables: items,
+    suppressed: [],
+    intent: 'doc_report',
+    maxVisibleItems: 8
+  })
+  assert.equal(htmlExpandedLimit.includes('<details class="overflow-fold">'), false)
+})
+
+test('isHardIgnoredPath matches file: rules strictly without affecting same-named files', () => {
+  const rootReadme = path.resolve('/ws-a/README.md')
+  const nestedReadme = path.resolve('/ws-a/docs/README.md')
+  const otherWsReadme = path.resolve('/ws-b/README.md')
+  const rules = [`file:${rootReadme.replace(/\\/g, '/')}`, 'draft/']
+  assert.equal(isHardIgnoredPath('README.md', rules, rootReadme), true)
+  assert.equal(isHardIgnoredPath('docs/README.md', rules, nestedReadme), false)
+  assert.equal(isHardIgnoredPath('README.md', rules, otherWsReadme), false)
+  assert.equal(isHardIgnoredPath('draft/note.md', rules, path.resolve('/ws-a/draft/note.md')), true)
 })

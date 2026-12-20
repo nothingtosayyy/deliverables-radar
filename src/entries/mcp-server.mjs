@@ -10,7 +10,7 @@ import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.47'
+  version: '0.1.48'
 }
 
 const TOOLS = [
@@ -83,7 +83,8 @@ function handleSummarize(args = {}) {
     conversationId: collected.conversationId,
     summaryNotes: args.summaryNotes && typeof args.summaryNotes === 'object' ? args.summaryNotes : {},
     lang: prefs.language,
-    themeMode: prefs.themeMode
+    themeMode: prefs.themeMode,
+    maxVisibleItems: prefs.chatCardMaxItems
   })
 
   writeIndexSnapshot(workspacePath, {

@@ -50,6 +50,7 @@ const CARD_I18N = {
     collapse: '折叠',
     expand: '展开',
     folded: (n) => `▸ 已折叠 ${n} 项过程文件`,
+    overflowFold: (n) => `▸ 展开其余 ${n} 项交付物`,
     empty: '本次未检测到用户交付文件',
     markdownTitle: '**本次交付物清单**',
     markdownFiltered: (n) => `- _已自动过滤 ${n} 项过程脚本/临时文件_`
@@ -64,6 +65,7 @@ const CARD_I18N = {
     collapse: '摺疊',
     expand: '展開',
     folded: (n) => `▸ 已摺疊 ${n} 項過程檔案`,
+    overflowFold: (n) => `▸ 展開其餘 ${n} 項交付物`,
     empty: '本次未偵測到使用者交付檔案',
     markdownTitle: '**本次交付物清單**',
     markdownFiltered: (n) => `- _已自動過濾 ${n} 項過程腳本/暫存檔案_`
@@ -78,6 +80,7 @@ const CARD_I18N = {
     collapse: 'Collapse',
     expand: 'Expand',
     folded: (n) => `▸ Folded ${n} process ${n === 1 ? 'file' : 'files'}`,
+    overflowFold: (n) => `▸ Show ${n} more ${n === 1 ? 'deliverable' : 'deliverables'}`,
     empty: 'No user deliverables detected in this turn',
     markdownTitle: '**Deliverables Summary**',
     markdownFiltered: (n) => `- _Filtered ${n} process scripts / temporary files_`
@@ -92,6 +95,7 @@ const CARD_I18N = {
     collapse: '折りたたむ',
     expand: '展開',
     folded: (n) => `▸ 中間ファイル ${n} 件を折りたたみ`,
+    overflowFold: (n) => `▸ 残り ${n} 件の成果物を表示`,
     empty: 'このターンでは成果物が検出されませんでした',
     markdownTitle: '**成果物一覧**',
     markdownFiltered: (n) => `- _中間スクリプト・一時ファイル ${n} 件を除外しました_`
@@ -106,6 +110,7 @@ const CARD_I18N = {
     collapse: '접기',
     expand: '펼치기',
     folded: (n) => `▸ 임시 과정 파일 ${n}개 접힘`,
+    overflowFold: (n) => `▸ 나머지 산출물 ${n}개 보기`,
     empty: '이번 턴에 감지된 사용자 산출물이 없습니다',
     markdownTitle: '**산출물 요약**',
     markdownFiltered: (n) => `- _임시 스크립트/과정 파일 ${n}개 제외됨_`
@@ -120,6 +125,7 @@ const CARD_I18N = {
     collapse: 'Réduire',
     expand: 'Développer',
     folded: (n) => `▸ ${n} fichiers techniques masqués`,
+    overflowFold: (n) => `▸ Afficher ${n} autres livrables`,
     empty: 'Aucun livrable utilisateur détecté pour ce tour',
     markdownTitle: '**Résumé des livrables**',
     markdownFiltered: (n) => `- _${n} scripts ou fichiers temporaires filtrés_`
@@ -134,6 +140,7 @@ const CARD_I18N = {
     collapse: 'Einklappen',
     expand: 'Ausklappen',
     folded: (n) => `▸ ${n} Hilfsdateien eingeklappt`,
+    overflowFold: (n) => `▸ ${n} weitere Ergebnisse anzeigen`,
     empty: 'Keine Ergebnisse in dieser Runde erkannt',
     markdownTitle: '**Ergebnisübersicht**',
     markdownFiltered: (n) => `- _${n} Hilfsskripte / temporäre Dateien ausgeblendet_`
@@ -148,6 +155,7 @@ const CARD_I18N = {
     collapse: 'Contraer',
     expand: 'Expandir',
     folded: (n) => `▸ ${n} archivos de proceso contraídos`,
+    overflowFold: (n) => `▸ Mostrar ${n} entregables más`,
     empty: 'No se detectaron entregables en este turno',
     markdownTitle: '**Resumen de entregables**',
     markdownFiltered: (n) => `- _Se filtraron ${n} scripts o archivos temporales_`
@@ -182,7 +190,8 @@ function normalizeCardLang(raw) {
  *   intent: string,
  *   summaryNotes?: Record<string, string>,
  *   lang?: string,
- *   themeMode?: 'auto' | 'light' | 'dark'
+ *   themeMode?: 'auto' | 'light' | 'dark',
+ *   maxVisibleItems?: number
  * }} result
  * @returns {string}
  */
@@ -193,13 +202,16 @@ export function renderDeliverablesHtml(result) {
   const cardLang = normalizeCardLang(result.lang)
   const tr = CARD_I18N[cardLang]
   const themeMode = result.themeMode === 'light' || result.themeMode === 'dark' ? result.themeMode : 'auto'
+  const rawMax = Number(result.maxVisibleItems)
+  const maxVisible = Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(20, Math.round(rawMax)) : 5
+  const visibleDeliverables = deliverables.slice(0, maxVisible)
+  const overflowDeliverables = deliverables.slice(maxVisible)
 
-  const cardsHtml = deliverables
-    .map((item) => {
-      const isPrimary = item.tier === 'primary'
-      const customNote = summaryNotes[item.name] || summaryNotes[item.relPath]
-      const summary = customNote ? `${item.formatLabel} · ${item.sizeLabel} · ${customNote}` : item.summary
-      return `
+  const renderCardItem = (item) => {
+    const isPrimary = item.tier === 'primary'
+    const customNote = summaryNotes[item.name] || summaryNotes[item.relPath]
+    const summary = customNote ? `${item.formatLabel} · ${item.sizeLabel} · ${customNote}` : item.summary
+    return `
     <div class="card ${isPrimary ? 'is-primary' : ''}${item.missing ? ' is-missing' : ''}" role="button" tabindex="0" data-name="${escapeHtml(item.name)}" data-path="${escapeHtml(item.absPath)}" onclick="locateCard(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();locateCard(this)}">
       <div class="left">
         <div class="icon-box" aria-hidden="true">${renderIconSvg(item.ext)}</div>
@@ -217,8 +229,22 @@ export function renderDeliverablesHtml(result) {
         </button>
       </div>
     </div>`
-    })
-    .join('\n')
+  }
+
+  const cardsHtml = visibleDeliverables.map(renderCardItem).join('\n')
+  const overflowHtml =
+    overflowDeliverables.length > 0
+      ? `
+    <details class="overflow-fold">
+      <summary>
+        <span>${escapeHtml(tr.overflowFold(overflowDeliverables.length))}</span>
+        <span>${escapeHtml(tr.expand)}</span>
+      </summary>
+      <div class="overflow-list">
+        ${overflowDeliverables.map(renderCardItem).join('\n')}
+      </div>
+    </details>`
+      : ''
 
   const foldHtml =
     suppressed.length > 0
@@ -387,6 +413,15 @@ export function renderDeliverablesHtml(result) {
       color: var(--foreground, #171717); border: 1px solid color-mix(in srgb, var(--primary, #2563eb) 24%, var(--border, #e5e7eb));
     }
     .card-toast.show { display: block; }
+    details.overflow-fold {
+      border: 1px solid var(--border, #e5e7eb); border-radius: 9px;
+      padding: 7px 10px; background: var(--muted, #f9fafb); color: var(--muted-foreground, #6b7280); font-size: 12px;
+    }
+    details.overflow-fold summary { cursor: pointer; user-select: none; display: flex; justify-content: space-between; list-style: none; font-weight: 500; }
+    details.overflow-fold summary::-webkit-details-marker { display: none; }
+    .overflow-list {
+      margin-top: 8px; display: flex; flex-direction: column; gap: 8px;
+    }
     details.noise-fold {
       border: 1px dashed var(--border, #e5e7eb); border-radius: 9px;
       padding: 7px 12px; background: var(--muted, #f9fafb); color: var(--muted-foreground, #6b7280); font-size: 12px;
@@ -430,6 +465,7 @@ export function renderDeliverablesHtml(result) {
       </div>
       <div class="card-body" id="dr-card-body">
         ${cardsHtml || `<div class="card"><div class="info"><div class="meta">${escapeHtml(tr.empty)}</div></div></div>`}
+        ${overflowHtml}
         <div id="card-toast" class="card-toast" role="status"></div>
         ${foldHtml}
       </div>
@@ -531,7 +567,8 @@ export function resolveScratchDir(conversationId) {
  *   conversationId?: string | null,
  *   summaryNotes?: Record<string, string>,
  *   lang?: string,
- *   themeMode?: 'auto' | 'light' | 'dark'
+ *   themeMode?: 'auto' | 'light' | 'dark',
+ *   maxVisibleItems?: number
  * }} options
  * @returns {{ visualTag: string | null, filePath: string | null, markdownFallback: string }}
  */

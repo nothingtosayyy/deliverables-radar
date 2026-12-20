@@ -150,11 +150,13 @@ export function detectIntent(promptText) {
 
 /**
  * Determine whether a relative/absolute path belongs to ignored system/build locations.
+ * Supports exact file rules prefixed with "file:" (matching absPath only) and legacy substring keywords.
  * @param {string} relPath
  * @param {string[]} [extraExcludes]
+ * @param {string} [absPath]
  * @returns {boolean}
  */
-export function isHardIgnoredPath(relPath, extraExcludes = []) {
+export function isHardIgnoredPath(relPath, extraExcludes = [], absPath = '') {
   const normalized = relPath.replace(/\\/g, '/')
   const parts = normalized.split('/').filter(Boolean)
   for (const seg of parts) {
@@ -166,9 +168,15 @@ export function isHardIgnoredPath(relPath, extraExcludes = []) {
   const ext = path.extname(base)
   if (HARD_IGNORE_EXTS.has(ext)) return true
   if (DOCX_INTERNAL_XML_RE.test(normalized)) return true
+  const normalizedAbs = absPath ? path.resolve(absPath).replace(/\\/g, '/').toLowerCase() : ''
   for (const pat of extraExcludes) {
-    const trimmed = pat.trim().toLowerCase()
+    const trimmed = String(pat || '').trim().toLowerCase()
     if (!trimmed) continue
+    if (trimmed.startsWith('file:')) {
+      const targetAbs = trimmed.slice(5).replace(/\\/g, '/')
+      if (normalizedAbs && normalizedAbs === targetAbs) return true
+      continue
+    }
     if (normalized.toLowerCase().includes(trimmed)) return true
   }
   return false
@@ -348,7 +356,7 @@ export function classifyAndRankDeliverables(candidates, options = {}) {
   for (const c of candidates) {
     if (!c || !c.absPath) continue
     const rel = c.relPath || c.name
-    if (isHardIgnoredPath(rel, extraExcludes)) continue
+    if (isHardIgnoredPath(rel, extraExcludes, c.absPath)) continue
     const key = process.platform === 'win32' ? c.absPath.toLowerCase() : c.absPath
     const prev = unique.get(key)
     if (!prev) {

@@ -50,6 +50,8 @@ export interface PanelSettingsState {
   language: PluginLanguage
   themeMode?: PluginThemeMode
   cardSize?: CardSize
+  chatCardMaxItems?: number
+  extraExcludedGlobs?: string[]
   filenameClickMode: FilenameClickMode
 }
 
@@ -108,8 +110,12 @@ declare module 'orca' {
       output: { ok: boolean; settings: PanelSettingsState }
     }
     'deliverables.ignoreFile': {
-      input: { relPath: string }
+      input: { relPath: string; absPath?: string }
       output: { ok: boolean; ignoredPattern: string; settings: PanelSettingsState }
+    }
+    'deliverables.unignoreFile': {
+      input: { pattern: string }
+      output: { ok: boolean; settings: PanelSettingsState }
     }
     'deliverables.toggleHook': {
       input: { enable: boolean }

@@ -427,3 +427,60 @@ test('deliverables.ignoreFile appends normalized relPath to extraExcludedGlobs a
     fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })
+
+test('deliverables.ignoreFile with absPath ignores only that file and unignoreFile restores it', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-exact-ignore-'))
+  const wsDir = path.join(tmpRoot, 'ws')
+  const fakeHome = path.join(tmpRoot, 'home')
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  try {
+    fs.mkdirSync(path.join(wsDir, 'sub'), { recursive: true })
+    fs.mkdirSync(fakeHome, { recursive: true })
+    const rootDoc = path.join(wsDir, 'notes.md')
+    const nestedDoc = path.join(wsDir, 'sub', 'notes.md')
+    fs.writeFileSync(rootDoc, '# root notes')
+    fs.writeFileSync(nestedDoc, '# nested notes')
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+
+    const host = mockHost({
+      settings: { scanAgySessions: false, chatCardMaxItems: 6 },
+      results: {
+        'workspace.readContext': { workspaceId: 'ws-e', branch: 'main', displayName: 'ExactRepo', terminals: [] },
+        'workspace.list': {
+          workspaces: [{ id: 'ws-e', kind: 'folder', name: 'ExactRepo', path: wsDir, branch: 'main', hostId: 'local' }],
+          truncated: false
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    const before = await worker.request('deliverables.scan', { theme: 'light' })
+    assert.equal(before.settings.chatCardMaxItems, 6)
+    assert.equal(before.historyDeliverables.length, 2)
+
+    const ig = await worker.request('deliverables.ignoreFile', {
+      relPath: 'notes.md',
+      absPath: rootDoc
+    })
+    assert.equal(ig.ok, true)
+    assert.ok(ig.ignoredPattern.startsWith('file:'))
+
+    const during = await worker.request('deliverables.scan', { theme: 'light', forceRefresh: true })
+    assert.equal(during.historyDeliverables.some((d) => d.relPath === 'notes.md'), false)
+    assert.equal(during.historyDeliverables.some((d) => d.relPath.replace(/\\/g, '/') === 'sub/notes.md'), true)
+    assert.ok((during.settings.extraExcludedGlobs || []).includes(ig.ignoredPattern))
+
+    const restored = await worker.request('deliverables.unignoreFile', { pattern: ig.ignoredPattern })
+    assert.equal(restored.ok, true)
+    const after = await worker.request('deliverables.scan', { theme: 'light', forceRefresh: true })
+    assert.equal(after.historyDeliverables.length, 2)
+    await worker.deactivate()
+  } finally {
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+})

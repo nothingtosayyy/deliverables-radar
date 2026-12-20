@@ -46,7 +46,7 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.47'
+const PLUGIN_VERSION = '0.1.48'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -98,8 +98,10 @@ const ICON_OPEN_EXTERNAL = makeIcon([
 ])
 
 const ICON_OPEN_ORCA = makeIcon([
-  { tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '2' } },
-  { tag: 'line', attrs: { x1: '9', y1: '3', x2: '9', y2: '21' } }
+  { tag: 'rect', attrs: { x: '2', y: '4', width: '20', height: '16', rx: '2' } },
+  { tag: 'line', attrs: { x1: '2', y1: '9', x2: '22', y2: '9' } },
+  { tag: 'line', attrs: { x1: '6', y1: '6.5', x2: '6.01', y2: '6.5' } },
+  { tag: 'line', attrs: { x1: '10', y1: '6.5', x2: '10.01', y2: '6.5' } }
 ])
 
 const ICON_FOLDER = makeIcon([
@@ -641,7 +643,8 @@ function App() {
   const ignoreItem = useCallback(async (item: DeliverableViewItem) => {
     try {
       const res = (await window.orca.plugin.request('deliverables.ignoreFile', {
-        relPath: item.relPath
+        relPath: item.relPath,
+        absPath: item.absPath
       })) as { ok: boolean; ignoredPattern: string }
       if (res.ok) {
         notify(t.ignoredToast(item.name), 'info')
@@ -653,6 +656,41 @@ function App() {
       notify(t.ignoreFailed, 'error')
     }
   }, [notify, refresh, t])
+
+  const formatIgnoredLabel = useCallback(
+    (pattern: string): { label: string; title: string } => {
+      if (pattern.toLowerCase().startsWith('file:')) {
+        const rawAbs = pattern.slice(5).replace(/\\/g, '/')
+        const wsNorm = (snapshot?.workspacePath || '').replace(/\\/g, '/').replace(/\/+$/, '')
+        if (wsNorm && rawAbs.toLowerCase().startsWith(`${wsNorm.toLowerCase()}/`)) {
+          return { label: rawAbs.slice(wsNorm.length + 1), title: rawAbs }
+        }
+        return { label: rawAbs.split('/').pop() || rawAbs, title: rawAbs }
+      }
+      return { label: pattern, title: pattern }
+    },
+    [snapshot?.workspacePath]
+  )
+
+  const unignorePattern = useCallback(
+    async (pattern: string) => {
+      const display = formatIgnoredLabel(pattern).label
+      try {
+        const res = (await window.orca.plugin.request('deliverables.unignoreFile', {
+          pattern
+        })) as { ok: boolean }
+        if (res.ok) {
+          notify(t.restoredToast(display))
+          await refresh()
+        } else {
+          notify(t.restoreFailed, 'error')
+        }
+      } catch {
+        notify(t.restoreFailed, 'error')
+      }
+    },
+    [formatIgnoredLabel, notify, refresh, t]
+  )
 
   const locateFromClipboardOrCurrent = useCallback(async () => {
     if (!snapshot) return
@@ -954,7 +992,16 @@ function App() {
                     'div',
                     { className: 'dr-meta-line' },
                     sectionKind === 'other' ? h(Badge, { variant: 'neutral', label: roleText }) : null,
-                    h('span', { className: 'dr-relpath', title: item.relPath }, item.relPath),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'dr-relpath-btn',
+                        title: `${t.revealFolder} · ${item.relPath}`,
+                        onClick: () => void openItem(item, 'reveal')
+                      },
+                      item.relPath
+                    ),
                     h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, formatRelative(item.mtimeMs, t))
                   )
                 )
@@ -972,16 +1019,18 @@ function App() {
                   size: 'sm',
                   onClick: () => void openItem(item, cardButtonMode)
                 }),
-                h(Button, {
-                  label: isRevealing ? t.openingAction : t.revealFolder,
-                  tooltip: t.revealFolder,
-                  icon: ICON_FOLDER,
-                  isIconOnly: isNarrow || isMedium,
-                  isLoading: isRevealing,
-                  variant: 'secondary',
-                  size: 'sm',
-                  onClick: () => void openItem(item, 'reveal')
-                }),
+                !isMedium
+                  ? h(Button, {
+                      label: isRevealing ? t.openingAction : t.revealFolder,
+                      tooltip: t.revealFolder,
+                      icon: ICON_FOLDER,
+                      isIconOnly: isNarrow,
+                      isLoading: isRevealing,
+                      variant: 'secondary',
+                      size: 'sm',
+                      onClick: () => void openItem(item, 'reveal')
+                    })
+                  : null,
                 h(Button, {
                   label: t.copyPath,
                   tooltip: t.copyPath,
@@ -1440,20 +1489,76 @@ function App() {
                 h(
                   Card,
                   { variant: 'default', padding: 3 },
-                  h(Switch, {
-                    label: t.lblFilterProcess,
-                    description: t.descFilterProcess,
-                    labelPosition: 'start',
-                    labelSpacing: 'spread',
-                    width: '100%',
-                    value: snapshot?.settings?.filterProcessDeliverables !== false,
-                    onChange: async (checked: boolean) => {
-                      await window.orca.plugin.request('deliverables.updateSettings', {
-                        filterProcessDeliverables: checked
-                      })
-                      await refresh()
-                    }
-                  })
+                  h(
+                    VStack,
+                    { gap: 3 },
+                    h(Switch, {
+                      label: t.lblFilterProcess,
+                      description: t.descFilterProcess,
+                      labelPosition: 'start',
+                      labelSpacing: 'spread',
+                      width: '100%',
+                      value: snapshot?.settings?.filterProcessDeliverables !== false,
+                      onChange: async (checked: boolean) => {
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          filterProcessDeliverables: checked
+                        })
+                        await refresh()
+                      }
+                    }),
+                    h(Divider, {}),
+                    h(Selector, {
+                      label: t.lblChatCardMax,
+                      description: t.descChatCardMax,
+                      value: String(snapshot?.settings?.chatCardMaxItems ?? 5),
+                      width: '100%',
+                      size: 'sm',
+                      options: [3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) })),
+                      onChange: async (val: string) => {
+                        const parsed = Number(val)
+                        if (!Number.isFinite(parsed)) return
+                        await window.orca.plugin.request('deliverables.updateSettings', {
+                          chatCardMaxItems: parsed
+                        })
+                        await refresh()
+                      }
+                    }),
+                    h(Divider, {}),
+                    h(
+                      VStack,
+                      { gap: 2 },
+                      h(
+                        HStack,
+                        { justify: 'between', align: 'center' },
+                        h(Text, { type: 'label', size: 'sm' }, t.lblIgnoredFiles),
+                        h(Badge, {
+                          variant: 'neutral',
+                          label: String(snapshot?.settings?.extraExcludedGlobs?.length || 0)
+                        })
+                      ),
+                      (snapshot?.settings?.extraExcludedGlobs || []).length === 0
+                        ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.emptyIgnoredFiles)
+                        : h(
+                            'div',
+                            { className: 'dr-ignored-list' },
+                            ...(snapshot?.settings?.extraExcludedGlobs || []).map((pat) => {
+                              const info = formatIgnoredLabel(pat)
+                              return h(
+                                'div',
+                                { key: pat, className: 'dr-ignored-row' },
+                                h('span', { className: 'dr-ignored-path', title: info.title }, info.label),
+                                h(Button, {
+                                  label: t.restoreIgnored,
+                                  tooltip: t.restoreIgnored,
+                                  variant: 'ghost',
+                                  size: 'sm',
+                                  onClick: () => void unignorePattern(pat)
+                                })
+                              )
+                            })
+                          )
+                    )
+                  )
                 ),
                 h(
                   'div',
