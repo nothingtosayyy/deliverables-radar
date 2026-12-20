@@ -341,3 +341,26 @@ test('compact cards wrap action icons onto a second row at narrow sidebar widths
   assert.ok(html.includes('flex-wrap: wrap;'), 'missing flex-wrap on .dr-compact-row')
   assert.ok(html.includes('flex: 0 0 100%;'), 'missing full-row wrap on .dr-compact-actions')
 })
+
+test('chat card shell drops outer corner shadow and keeps html background transparent', () => {
+  const html = renderDeliverablesHtml({
+    deliverables: [],
+    suppressed: [],
+    intent: 'general',
+    themeMode: 'dark'
+  })
+  assert.ok(html.includes('background: transparent !important;'))
+  assert.ok(html.includes('box-shadow: none;'))
+  assert.ok(html.includes('html[data-dr-theme="dark"] .float-shell'))
+  assert.equal(/html\[data-dr-theme="dark"\]\s*\{[^}]*color-scheme:/.test(html), false)
+})
+
+test('settings tab renders drill-down menu and subpage navigation', () => {
+  const css = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel.html'), 'utf8')
+  const ui = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel-ui.ts'), 'utf8')
+  assert.ok(css.includes('.dr-settings-menu'), 'missing .dr-settings-menu styles')
+  assert.ok(css.includes('.dr-subpage-head'), 'missing .dr-subpage-head styles')
+  assert.ok(ui.includes('setSettingsPage'), 'missing drill-down state handler')
+  assert.ok(ui.includes("settingsPage === 'appearance'"))
+  assert.ok(ui.includes("settingsPage === 'content'"))
+})

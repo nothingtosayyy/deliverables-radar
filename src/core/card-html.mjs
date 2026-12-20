@@ -285,7 +285,8 @@ export function renderDeliverablesHtml(result) {
     html, body {
       margin: 0;
       padding: 0;
-      background: transparent;
+      background: transparent !important;
+      background-color: transparent !important;
       color: var(--foreground, #171717);
       font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
       font-size: 13px;
@@ -293,18 +294,17 @@ export function renderDeliverablesHtml(result) {
     }
     .float-shell {
       container-type: inline-size;
-      padding: 12px 14px 16px;
-      border-radius: 14px;
+      padding: 12px 14px 14px;
+      border-radius: 12px;
       background: color-mix(in srgb, var(--card, #ffffff) 96%, var(--background, #ffffff));
       border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 85%, transparent);
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.10), 0 2px 8px rgba(15, 23, 42, 0.05);
+      box-shadow: none;
     }
     html.dark .float-shell {
       background: color-mix(in srgb, var(--card, #1c1c1e) 96%, #111827);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+      box-shadow: none;
     }
     html[data-dr-theme="light"] {
-      color-scheme: light;
       --card: #ffffff;
       --background: #ffffff;
       --foreground: #171717;
@@ -316,8 +316,10 @@ export function renderDeliverablesHtml(result) {
       --accent-foreground: #171717;
       --primary: #2563eb;
     }
+    html[data-dr-theme="light"] .float-shell {
+      color-scheme: light;
+    }
     html[data-dr-theme="dark"] {
-      color-scheme: dark;
       --card: #161b22;
       --background: #161b22;
       --foreground: #e6edf3;
@@ -328,6 +330,9 @@ export function renderDeliverablesHtml(result) {
       --accent: #21262d;
       --accent-foreground: #e6edf3;
       --primary: #3b82f6;
+    }
+    html[data-dr-theme="dark"] .float-shell {
+      color-scheme: dark;
     }
     .wrap { display: flex; flex-direction: column; gap: 9px; }
     .header {

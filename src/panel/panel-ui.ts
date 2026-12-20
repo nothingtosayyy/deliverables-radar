@@ -46,7 +46,7 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.50'
+const PLUGIN_VERSION = '0.1.51'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -158,6 +158,51 @@ const ICON_CHEVRONS_UP = makeIcon([
   { tag: 'polyline', attrs: { points: '17 18 12 13 7 18' } }
 ])
 
+const ICON_ARROW_LEFT = makeIcon([
+  { tag: 'line', attrs: { x1: '19', y1: '12', x2: '5', y2: '12' } },
+  { tag: 'polyline', attrs: { points: '12 19 5 12 12 5' } }
+])
+
+const ICON_APPEARANCE = makeIcon([
+  { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },
+  { tag: 'line', attrs: { x1: '12', y1: '2', x2: '12', y2: '4' } },
+  { tag: 'line', attrs: { x1: '12', y1: '20', x2: '12', y2: '22' } },
+  { tag: 'line', attrs: { x1: '4.93', y1: '4.93', x2: '6.34', y2: '6.34' } },
+  { tag: 'line', attrs: { x1: '17.66', y1: '17.66', x2: '19.07', y2: '19.07' } },
+  { tag: 'line', attrs: { x1: '2', y1: '12', x2: '4', y2: '12' } },
+  { tag: 'line', attrs: { x1: '20', y1: '12', x2: '22', y2: '12' } }
+])
+
+const ICON_INTERACTION = makeIcon([
+  { tag: 'path', attrs: { d: 'M4 4l7 17 2.5-7.5L21 11z' } },
+  { tag: 'line', attrs: { x1: '13.5', y1: '13.5', x2: '19', y2: '19' } }
+])
+
+const ICON_CONTENT = makeIcon([
+  { tag: 'line', attrs: { x1: '8', y1: '6', x2: '21', y2: '6' } },
+  { tag: 'line', attrs: { x1: '8', y1: '12', x2: '21', y2: '12' } },
+  { tag: 'line', attrs: { x1: '8', y1: '18', x2: '21', y2: '18' } },
+  { tag: 'line', attrs: { x1: '3', y1: '6', x2: '3.01', y2: '6' } },
+  { tag: 'line', attrs: { x1: '3', y1: '12', x2: '3.01', y2: '12' } },
+  { tag: 'line', attrs: { x1: '3', y1: '18', x2: '3.01', y2: '18' } }
+])
+
+const ICON_AGENTS = makeIcon([
+  { tag: 'rect', attrs: { x: '4', y: '6', width: '16', height: '12', rx: '2' } },
+  { tag: 'line', attrs: { x1: '9', y1: '11', x2: '9.01', y2: '11' } },
+  { tag: 'line', attrs: { x1: '15', y1: '11', x2: '15.01', y2: '11' } },
+  { tag: 'line', attrs: { x1: '9', y1: '15', x2: '15', y2: '15' } },
+  { tag: 'line', attrs: { x1: '12', y1: '3', x2: '12', y2: '6' } }
+])
+
+const ICON_OTHER = makeIcon([
+  { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+  { tag: 'line', attrs: { x1: '12', y1: '8', x2: '12.01', y2: '8' } },
+  { tag: 'line', attrs: { x1: '12', y1: '12', x2: '12', y2: '16' } }
+])
+
+type SettingsPage = 'appearance' | 'interaction' | 'content' | 'agents' | 'other'
+
 const ICON_GITHUB = h(
   'svg',
   {
@@ -230,6 +275,7 @@ function App() {
   const [snapshot, setSnapshot] = useState<DeliverablesSnapshot | null>(null)
   const [orcaThemeMode, setOrcaThemeMode] = useState<'light' | 'dark'>(getOrcaThemeMode)
   const [activeTab, setActiveTab] = useState<string>('files')
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null)
   const [query, setQuery] = useState<string>('')
   const [guideDismissed, setGuideDismissed] = useState<boolean>(true)
   const [toast, setToast] = useState<{ text: string; status: 'success' | 'info' | 'error' } | null>(null)
@@ -312,7 +358,10 @@ function App() {
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') hideTooltipNow()
+      if (ev.key === 'Escape') {
+        hideTooltipNow()
+        if (!aboutOpen) setSettingsPage(null)
+      }
     }
     const onScroll = () => hideTooltipNow()
     window.addEventListener('keydown', onKeyDown)
@@ -322,7 +371,7 @@ function App() {
       document.removeEventListener('scroll', onScroll, true)
       cancelHideTooltip()
     }
-  }, [cancelHideTooltip, hideTooltipNow])
+  }, [aboutOpen, cancelHideTooltip, hideTooltipNow])
 
   const openAbout = useCallback(() => {
     if (aboutCloseTimerRef.current) {
@@ -1181,6 +1230,7 @@ function App() {
             value: activeTab,
             onChange: (value: string) => {
               setActiveTab(value)
+              setSettingsPage(null)
               if (aboutCloseTimerRef.current) {
                 clearTimeout(aboutCloseTimerRef.current)
                 aboutCloseTimerRef.current = null
@@ -1442,251 +1492,367 @@ function App() {
           : h(
               'div',
               { id: 'dr-panel-settings', role: 'tabpanel' },
-              h(
-                VStack,
-                { gap: 3 },
-                h(
-                  'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secTheme)
-                ),
-                h(
-                  Card,
-                  { variant: 'default', padding: 3 },
+              (() => {
+                const themeLabel =
+                  configuredThemeMode === 'light'
+                    ? t.optThemeLight
+                    : configuredThemeMode === 'dark'
+                      ? t.optThemeDark
+                      : t.optThemeAuto
+                const cardSizeLabel =
+                  cardSize === 'compact'
+                    ? t.optCardCompact
+                    : cardSize === 'large'
+                      ? t.optCardLarge
+                      : t.optCardMedium
+                const langVal = snapshot?.settings?.language || 'auto'
+                const langLabel =
+                  buildLanguageOptions(t).find((opt) => opt.value === langVal)?.label || t.optLangAuto
+                const chatMaxVal = snapshot?.settings?.chatCardMaxItems ?? 5
+                const chatMaxLabel = chatMaxVal <= 0 ? t.optUnlimited : String(chatMaxVal)
+                const ignoredCount = snapshot?.settings?.extraExcludedGlobs?.length || 0
+                const enabledList =
+                  snapshot?.integration?.enabledAgents ?? snapshot?.integration?.installedAgents ?? []
+                const enabledCount = AGENT_INTEGRATIONS.filter(
+                  (a) => presentIntegrationIds.has(a.id) && enabledList.includes(a.id)
+                ).length
+
+                const renderSubHead = (title: string, extra?: unknown) =>
                   h(
-                    VStack,
-                    { gap: 3 },
-                    h(Selector, {
-                      label: t.lblThemeMode,
-                      description: t.descThemeMode,
-                      value: configuredThemeMode,
-                      width: '100%',
-                      size: 'sm',
-                      options: buildThemeOptions(t),
-                      onChange: async (val: string) => {
-                        const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          themeMode: nextMode
-                        })
-                        await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
-                      }
-                    }),
-                    h(Divider, {}),
-                    h(Selector, {
-                      label: t.lblCardSize,
-                      description: t.descCardSize,
-                      value: cardSize,
-                      width: '100%',
-                      size: 'sm',
-                      options: buildCardSizeOptions(t),
-                      onChange: async (val: string) => {
-                        const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          cardSize: nextSize
-                        })
-                        await refresh()
-                      }
-                    }),
-                    h(Divider, {}),
-                    h(Selector, {
-                      label: t.lblLanguage,
-                      description: t.descLanguage,
-                      value: snapshot?.settings?.language || 'auto',
-                      width: '100%',
-                      size: 'sm',
-                      options: buildLanguageOptions(t),
-                      onChange: async (val: string) => {
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          language: val as PluginLanguage
-                        })
-                        await refresh()
-                      }
-                    })
-                  )
-                ),
-                h(
-                  'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secOpening)
-                ),
-                h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(Selector, {
-                    label: t.lblFilenameClick,
-                    description: t.descFilenameClick,
-                    value: filenameClickMode,
-                    width: '100%',
-                    size: 'sm',
-                    options: [
-                      { value: 'system', label: t.optOpenSystem },
-                      { value: 'orca', label: t.optOpenOrca }
-                    ],
-                    onChange: async (val: string) => {
-                      await window.orca.plugin.request('deliverables.updateSettings', {
-                        filenameClickMode: val as FilenameClickMode
-                      })
-                      await refresh()
-                    }
-                  })
-                ),
-                h(
-                  'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secFiltering)
-                ),
-                h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(
-                    VStack,
-                    { gap: 3 },
-                    h(Switch, {
-                      label: t.lblFilterProcess,
-                      description: t.descFilterProcess,
-                      labelPosition: 'start',
-                      labelSpacing: 'spread',
-                      width: '100%',
-                      value: snapshot?.settings?.filterProcessDeliverables !== false,
-                      onChange: async (checked: boolean) => {
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          filterProcessDeliverables: checked
-                        })
-                        await refresh()
-                      }
-                    }),
-                    h(Divider, {}),
-                    h(Selector, {
-                      label: t.lblChatCardMax,
-                      description: t.descChatCardMax,
-                      value: String(snapshot?.settings?.chatCardMaxItems ?? 5),
-                      width: '100%',
-                      size: 'sm',
-                      options: [
-                        ...[3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) })),
-                        { value: '0', label: t.optUnlimited }
-                      ],
-                      onChange: async (val: string) => {
-                        const parsed = Number(val)
-                        if (!Number.isFinite(parsed)) return
-                        await window.orca.plugin.request('deliverables.updateSettings', {
-                          chatCardMaxItems: parsed
-                        })
-                        await refresh()
-                      }
-                    }),
-                    h(Divider, {}),
+                    'div',
+                    { className: 'dr-subpage-head' },
                     h(
-                      VStack,
-                      { gap: 2 },
-                      h(
-                        HStack,
-                        { justify: 'between', align: 'center' },
-                        h(Text, { type: 'label', size: 'sm' }, t.lblIgnoredFiles),
-                        h(Badge, {
-                          variant: 'neutral',
-                          label: String(snapshot?.settings?.extraExcludedGlobs?.length || 0)
-                        })
-                      ),
-                      (snapshot?.settings?.extraExcludedGlobs || []).length === 0
-                        ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.emptyIgnoredFiles)
-                        : h(
-                            'div',
-                            { className: 'dr-ignored-list' },
-                            ...(snapshot?.settings?.extraExcludedGlobs || []).map((pat) => {
-                              const info = formatIgnoredLabel(pat)
-                              return h(
-                                'div',
-                                { key: pat, className: 'dr-ignored-row' },
-                                h('span', { className: 'dr-ignored-path', title: info.title }, info.label),
-                                h(Button, {
-                                  label: t.restoreIgnored,
-                                  tooltip: t.restoreIgnored,
-                                  variant: 'ghost',
-                                  size: 'sm',
-                                  onClick: () => void unignorePattern(pat)
-                                })
-                              )
-                            })
-                          )
-                    )
-                  )
-                ),
-                h(
-                  'div',
-                  { className: 'dr-sec-title dr-sec-title-row' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secIntegration),
-                  h(Button, {
-                    label: t.integrationInfoTitle,
-                    tooltip: t.integrationInfoTitle,
-                    icon: ICON_INFO,
-                    isIconOnly: true,
-                    variant: 'ghost',
-                    size: 'sm',
-                    'aria-expanded': integrationInfoOpen,
-                    onClick: () => setIntegrationInfoOpen((prev) => !prev)
-                  } as Parameters<typeof Button>[0])
-                ),
-                integrationInfoOpen
-                  ? h(
-                      Text,
-                      { type: 'supporting', size: 'sm', color: 'secondary' },
-                      t.descAgentIntegrations
-                    )
-                  : null,
-                h(
-                  Card,
-                  { variant: 'default', padding: 3 },
-                  h(
-                    VStack,
-                    { gap: 3 },
-                    ...CORE_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, false)),
-                    h(Divider, {}),
-                    h(
-                      HStack,
-                      { justify: 'start', align: 'center', gap: 1 },
+                      'div',
+                      { className: 'dr-subpage-left' },
                       h(Button, {
-                        label: experimentalAvailableCount > 0
-                          ? `${t.experimentalIntegrations} (${experimentalAvailableCount}/${EXPERIMENTAL_INTEGRATIONS.length})`
-                          : `${t.experimentalIntegrations} (${EXPERIMENTAL_INTEGRATIONS.length})`,
-                        tooltip: t.experimentalHint,
-                        icon: experimentalOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
+                        label: t.back,
+                        tooltip: t.back,
+                        icon: ICON_ARROW_LEFT,
                         variant: 'ghost',
                         size: 'sm',
-                        'aria-expanded': experimentalOpen,
-                        onClick: () => setExperimentalOpen((prev) => !prev)
-                      } as Parameters<typeof Button>[0])
+                        onClick: () => setSettingsPage(null)
+                      }),
+                      h(Text, { type: 'label', size: 'sm', weight: 'bold' }, title)
                     ),
-                    experimentalOpen
-                      ? h(
+                    extra || null
+                  )
+
+                if (settingsPage === null) {
+                  const menuItems: Array<{
+                    id: SettingsPage
+                    icon: unknown
+                    title: string
+                    sub: string
+                  }> = [
+                    {
+                      id: 'appearance',
+                      icon: ICON_APPEARANCE,
+                      title: t.secTheme,
+                      sub: `${themeLabel} · ${cardSizeLabel} · ${langLabel}`
+                    },
+                    {
+                      id: 'interaction',
+                      icon: ICON_INTERACTION,
+                      title: t.secOpening,
+                      sub: filenameClickMode === 'orca' ? t.optOpenOrca : t.optOpenSystem
+                    },
+                    {
+                      id: 'content',
+                      icon: ICON_CONTENT,
+                      title: t.secFiltering,
+                      sub: `${t.lblChatCardMax} ${chatMaxLabel} · ${t.lblIgnoredFiles} ${ignoredCount}`
+                    },
+                    {
+                      id: 'agents',
+                      icon: ICON_AGENTS,
+                      title: t.secIntegration,
+                      sub: `${t.integrationEnabledChat} ${enabledCount}`
+                    },
+                    {
+                      id: 'other',
+                      icon: ICON_OTHER,
+                      title: t.secOther,
+                      sub: `${t.showGuideAgain}`
+                    }
+                  ]
+                  return h(
+                    'div',
+                    { className: 'dr-settings-menu' },
+                    ...menuItems.map((entry) =>
+                      h(
+                        'button',
+                        {
+                          key: entry.id,
+                          type: 'button',
+                          className: 'dr-settings-item',
+                          onClick: () => setSettingsPage(entry.id)
+                        },
+                        h('span', { className: 'dr-settings-icon', 'aria-hidden': 'true' }, entry.icon),
+                        h(
+                          'span',
+                          { className: 'dr-settings-text' },
+                          h('span', { className: 'dr-settings-title' }, entry.title),
+                          h('span', { className: 'dr-settings-sub' }, entry.sub)
+                        ),
+                        h('span', { className: 'dr-settings-chevron', 'aria-hidden': 'true' }, ICON_CHEVRON_RIGHT)
+                      )
+                    )
+                  )
+                }
+
+                if (settingsPage === 'appearance') {
+                  return h(
+                    'div',
+                    { className: 'dr-subpage' },
+                    renderSubHead(t.secTheme),
+                    h(
+                      Card,
+                      { variant: 'default', padding: 3 },
+                      h(
+                        VStack,
+                        { gap: 3 },
+                        h(Selector, {
+                          label: t.lblThemeMode,
+                          description: t.descThemeMode,
+                          value: configuredThemeMode,
+                          width: '100%',
+                          size: 'sm',
+                          options: buildThemeOptions(t),
+                          onChange: async (val: string) => {
+                            const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
+                            await window.orca.plugin.request('deliverables.updateSettings', {
+                              themeMode: nextMode
+                            })
+                            await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
+                          }
+                        }),
+                        h(Divider, {}),
+                        h(Selector, {
+                          label: t.lblCardSize,
+                          description: t.descCardSize,
+                          value: cardSize,
+                          width: '100%',
+                          size: 'sm',
+                          options: buildCardSizeOptions(t),
+                          onChange: async (val: string) => {
+                            const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
+                            await window.orca.plugin.request('deliverables.updateSettings', {
+                              cardSize: nextSize
+                            })
+                            await refresh()
+                          }
+                        }),
+                        h(Divider, {}),
+                        h(Selector, {
+                          label: t.lblLanguage,
+                          description: t.descLanguage,
+                          value: langVal,
+                          width: '100%',
+                          size: 'sm',
+                          options: buildLanguageOptions(t),
+                          onChange: async (val: string) => {
+                            await window.orca.plugin.request('deliverables.updateSettings', {
+                              language: val as PluginLanguage
+                            })
+                            await refresh()
+                          }
+                        })
+                      )
+                    )
+                  )
+                }
+
+                if (settingsPage === 'interaction') {
+                  return h(
+                    'div',
+                    { className: 'dr-subpage' },
+                    renderSubHead(t.secOpening),
+                    h(
+                      Card,
+                      { variant: 'default', padding: 3 },
+                      h(Selector, {
+                        label: t.lblFilenameClick,
+                        description: t.descFilenameClick,
+                        value: filenameClickMode,
+                        width: '100%',
+                        size: 'sm',
+                        options: [
+                          { value: 'system', label: t.optOpenSystem },
+                          { value: 'orca', label: t.optOpenOrca }
+                        ],
+                        onChange: async (val: string) => {
+                          await window.orca.plugin.request('deliverables.updateSettings', {
+                            filenameClickMode: val as FilenameClickMode
+                          })
+                          await refresh()
+                        }
+                      })
+                    )
+                  )
+                }
+
+                if (settingsPage === 'content') {
+                  return h(
+                    'div',
+                    { className: 'dr-subpage' },
+                    renderSubHead(t.secFiltering),
+                    h(
+                      Card,
+                      { variant: 'default', padding: 3 },
+                      h(
+                        VStack,
+                        { gap: 3 },
+                        h(Switch, {
+                          label: t.lblFilterProcess,
+                          description: t.descFilterProcess,
+                          labelPosition: 'start',
+                          labelSpacing: 'spread',
+                          width: '100%',
+                          value: snapshot?.settings?.filterProcessDeliverables !== false,
+                          onChange: async (checked: boolean) => {
+                            await window.orca.plugin.request('deliverables.updateSettings', {
+                              filterProcessDeliverables: checked
+                            })
+                            await refresh()
+                          }
+                        }),
+                        h(Divider, {}),
+                        h(Selector, {
+                          label: t.lblChatCardMax,
+                          description: t.descChatCardMax,
+                          value: String(chatMaxVal),
+                          width: '100%',
+                          size: 'sm',
+                          options: [
+                            ...[3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) })),
+                            { value: '0', label: t.optUnlimited }
+                          ],
+                          onChange: async (val: string) => {
+                            const parsed = Number(val)
+                            if (!Number.isFinite(parsed)) return
+                            await window.orca.plugin.request('deliverables.updateSettings', {
+                              chatCardMaxItems: parsed
+                            })
+                            await refresh()
+                          }
+                        }),
+                        h(Divider, {}),
+                        h(
                           VStack,
                           { gap: 2 },
-                          h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.experimentalHint),
-                          ...EXPERIMENTAL_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, true))
+                          h(
+                            HStack,
+                            { justify: 'between', align: 'center' },
+                            h(Text, { type: 'label', size: 'sm' }, t.lblIgnoredFiles),
+                            h(Badge, { variant: 'neutral', label: String(ignoredCount) })
+                          ),
+                          ignoredCount === 0
+                            ? h(Text, { type: 'supporting', size: 'xsm', color: 'secondary' }, t.emptyIgnoredFiles)
+                            : h(
+                                'div',
+                                { className: 'dr-ignored-list' },
+                                ...(snapshot?.settings?.extraExcludedGlobs || []).map((pat) => {
+                                  const info = formatIgnoredLabel(pat)
+                                  return h(
+                                    'div',
+                                    { key: pat, className: 'dr-ignored-row' },
+                                    h('span', { className: 'dr-ignored-path', title: info.title }, info.label),
+                                    h(Button, {
+                                      label: t.restoreIgnored,
+                                      tooltip: t.restoreIgnored,
+                                      variant: 'ghost',
+                                      size: 'sm',
+                                      onClick: () => void unignorePattern(pat)
+                                    })
+                                  )
+                                })
+                              )
                         )
-                      : null
+                      )
+                    )
                   )
-                ),
-                h(
+                }
+
+                if (settingsPage === 'agents') {
+                  return h(
+                    'div',
+                    { className: 'dr-subpage' },
+                    renderSubHead(
+                      t.secIntegration,
+                      h(Button, {
+                        label: t.integrationInfoTitle,
+                        tooltip: t.integrationInfoTitle,
+                        icon: ICON_INFO,
+                        isIconOnly: true,
+                        variant: 'ghost',
+                        size: 'sm',
+                        'aria-expanded': integrationInfoOpen,
+                        onClick: () => setIntegrationInfoOpen((prev) => !prev)
+                      } as Parameters<typeof Button>[0])
+                    ),
+                    integrationInfoOpen
+                      ? h(
+                          Text,
+                          { type: 'supporting', size: 'sm', color: 'secondary' },
+                          t.descAgentIntegrations
+                        )
+                      : null,
+                    h(
+                      Card,
+                      { variant: 'default', padding: 3 },
+                      h(
+                        VStack,
+                        { gap: 3 },
+                        ...CORE_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, false)),
+                        h(Divider, {}),
+                        h(
+                          HStack,
+                          { justify: 'start', align: 'center', gap: 1 },
+                          h(Button, {
+                            label: experimentalAvailableCount > 0
+                              ? `${t.experimentalIntegrations} (${experimentalAvailableCount}/${EXPERIMENTAL_INTEGRATIONS.length})`
+                              : `${t.experimentalIntegrations} (${EXPERIMENTAL_INTEGRATIONS.length})`,
+                            tooltip: t.experimentalHint,
+                            icon: experimentalOpen ? ICON_CHEVRON_DOWN : ICON_CHEVRON_RIGHT,
+                            variant: 'ghost',
+                            size: 'sm',
+                            'aria-expanded': experimentalOpen,
+                            onClick: () => setExperimentalOpen((prev) => !prev)
+                          } as Parameters<typeof Button>[0])
+                        ),
+                        experimentalOpen
+                          ? h(
+                              VStack,
+                              { gap: 2 },
+                              h(Text, { type: 'supporting', size: 'sm', color: 'secondary' }, t.experimentalHint),
+                              ...EXPERIMENTAL_INTEGRATIONS.map((agent) => renderIntegrationControl(agent, true))
+                            )
+                          : null
+                      )
+                    )
+                  )
+                }
+
+                return h(
                   'div',
-                  { className: 'dr-sec-title' },
-                  h(Text, { type: 'label', size: 'sm', color: 'secondary', weight: 'bold' }, t.secOther)
-                ),
-                h(
-                  Card,
-                  { variant: 'default', padding: 2 },
+                  { className: 'dr-subpage' },
+                  renderSubHead(t.secOther),
                   h(
-                    HStack,
-                    { justify: 'start' },
-                    h(Button, {
-                      label: t.showGuideAgain,
-                      variant: 'ghost',
-                      size: 'sm',
-                      onClick: reopenGuide
-                    })
+                    Card,
+                    { variant: 'default', padding: 2 },
+                    h(
+                      HStack,
+                      { justify: 'start' },
+                      h(Button, {
+                        label: t.showGuideAgain,
+                        variant: 'ghost',
+                        size: 'sm',
+                        onClick: reopenGuide
+                      })
+                    )
                   )
                 )
-              )
+              })()
             )
       ),
       activeTab === 'settings'

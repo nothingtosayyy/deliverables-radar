@@ -443,6 +443,97 @@
       align-items: center;
       gap: 2px;
     }
+    .dr-settings-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dr-settings-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid color-mix(in srgb, var(--orca-border, #e5e7eb) 85%, transparent);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--orca-card, #ffffff) 75%, transparent);
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .dr-settings-item:hover,
+    .dr-settings-item:focus-visible {
+      border-color: color-mix(in srgb, var(--orca-foreground, #64748b) 24%, var(--orca-border, #e5e7eb));
+      background: color-mix(in srgb, var(--orca-muted, #f1f5f9) 65%, transparent);
+    }
+    .dr-settings-icon {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: color-mix(in srgb, var(--orca-muted, #f1f5f9) 85%, transparent);
+      color: var(--orca-foreground, #0f172a);
+    }
+    .dr-settings-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .dr-settings-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--orca-foreground, #0f172a);
+      line-height: 1.3;
+    }
+    .dr-settings-sub {
+      font-size: 11.5px;
+      color: var(--orca-muted-foreground, #64748b);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      line-height: 1.35;
+    }
+    .dr-settings-chevron {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      color: var(--orca-muted-foreground, #64748b);
+    }
+    .dr-subpage {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: drSubpageIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .dr-subpage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dr-subpage-left {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    @keyframes drSubpageIn {
+      from {
+        transform: translateX(8px);
+        opacity: 0.85;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
     .dr-vendor-group {
       display: flex;
       flex-direction: column;
