@@ -26,6 +26,12 @@
       width: 100%;
       container-type: inline-size;
       background: var(--orca-background, transparent);
+      --dr-scrollbar-thumb: #738096;
+      --dr-scrollbar-track: transparent;
+    }
+    html.dark .dr-shell:not([data-dr-theme="light"]),
+    .dr-shell[data-dr-theme="dark"] {
+      --dr-scrollbar-thumb: #768090;
     }
     .dr-shell[data-dr-theme="light"] {
       color-scheme: light;
@@ -65,6 +71,10 @@
       flex: 1;
       min-height: 0;
       overflow-y: auto;
+      scrollbar-gutter: stable;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--dr-scrollbar-thumb, #738096) var(--dr-scrollbar-track, transparent);
       padding: 12px 14px 20px;
     }
     .dr-file-row {
@@ -331,7 +341,31 @@
       flex: 1;
       min-height: 0;
       overflow-y: auto;
+      scrollbar-gutter: stable;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--dr-scrollbar-thumb, #738096) var(--dr-scrollbar-track, transparent);
       padding: 16px 16px 24px;
+    }
+    @supports not (scrollbar-color: auto) {
+      .dr-scroll,
+      .dr-about-body {
+        scrollbar-width: auto;
+      }
+      .dr-scroll::-webkit-scrollbar,
+      .dr-about-body::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      .dr-scroll::-webkit-scrollbar-thumb,
+      .dr-about-body::-webkit-scrollbar-thumb {
+        background: var(--dr-scrollbar-thumb, #738096);
+        border-radius: 999px;
+      }
+      .dr-scroll::-webkit-scrollbar-track,
+      .dr-about-body::-webkit-scrollbar-track {
+        background: var(--dr-scrollbar-track, transparent);
+      }
     }
     .dr-about-hero {
       display: flex;

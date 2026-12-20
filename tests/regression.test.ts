@@ -196,3 +196,21 @@ test('i18n covers all 8 explicit languages consistently and chat card localizes'
   assert.ok(jaHtml.includes('今回の成果物'))
   assert.ok(jaHtml.includes('パスをコピー'))
 })
+
+test('panel scroll containers reserve scrollbar gutter to prevent card width shift', () => {
+  const html = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel.html'), 'utf8')
+  const scrollMatch = html.match(/\.dr-scroll\s*\{([^}]+)\}/)
+  const aboutMatch = html.match(/\.dr-about-body\s*\{([^}]+)\}/)
+  assert.ok(scrollMatch, 'missing .dr-scroll rule')
+  assert.ok(aboutMatch, 'missing .dr-about-body rule')
+  for (const [name, body] of [
+    ['.dr-scroll', scrollMatch[1]],
+    ['.dr-about-body', aboutMatch[1]]
+  ] as const) {
+    assert.ok(body.includes('scrollbar-gutter: stable;'), `${name} should reserve scrollbar-gutter: stable`)
+    assert.ok(body.includes('overscroll-behavior: contain;'), `${name} should set overscroll-behavior: contain`)
+    assert.ok(body.includes('scrollbar-width: thin;'), `${name} should set scrollbar-width: thin`)
+    assert.ok(body.includes('scrollbar-color:'), `${name} should set scrollbar-color`)
+  }
+  assert.ok(html.includes('@supports not (scrollbar-color: auto)'), 'missing legacy scrollbar fallback')
+})
