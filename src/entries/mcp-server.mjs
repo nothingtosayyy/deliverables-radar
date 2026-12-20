@@ -10,7 +10,7 @@ import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.49'
+  version: '0.1.50'
 }
 
 const TOOLS = [

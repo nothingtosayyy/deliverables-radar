@@ -334,3 +334,10 @@ test('chat card treats maxVisibleItems=0 as unlimited and panel header uses prod
   assert.ok(ui.includes("h(Text, { type: 'large', weight: 'bold' }, 'Deliverables Radar')"))
   assert.equal(ui.includes('h(Text, { type: \'large\', weight: \'bold\' }, t.title)'), false)
 })
+
+test('compact cards wrap action icons onto a second row at narrow sidebar widths', () => {
+  const html = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel.html'), 'utf8')
+  assert.ok(html.includes('@container (max-width: 360px)'), 'missing narrow container breakpoint')
+  assert.ok(html.includes('flex-wrap: wrap;'), 'missing flex-wrap on .dr-compact-row')
+  assert.ok(html.includes('flex: 0 0 100%;'), 'missing full-row wrap on .dr-compact-actions')
+})
