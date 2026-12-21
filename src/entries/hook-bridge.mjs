@@ -6,6 +6,7 @@ import { classifyAndRankDeliverables } from '../core/classifier.mjs'
 import { collectCandidateFiles } from '../core/collector.mjs'
 import { emitChatVisualCard } from '../core/card-html.mjs'
 import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer.mjs'
+import { atomicWrite } from '../core/file-transaction.mjs'
 
 function readStdin() {
   return new Promise((resolve) => {
@@ -23,7 +24,7 @@ function writeSnapshotIndex(workspacePath, payload) {
     const dir = getDeliverablesIndexDir(os.homedir())
     fs.mkdirSync(dir, { recursive: true })
     const hash = crypto.createHash('sha1').update(path.resolve(workspacePath)).digest('hex').slice(0, 12)
-    fs.writeFileSync(path.join(dir, `${hash}.json`), JSON.stringify(payload), 'utf8')
+    atomicWrite(path.join(dir, `${hash}.hook.json`), JSON.stringify(payload))
   } catch {
     // ignore index write failures
   }

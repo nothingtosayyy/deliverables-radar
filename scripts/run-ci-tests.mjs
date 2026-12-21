@@ -1,13 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const loaderSource = `
 import fs from 'node:fs';
 import module from 'node:module';
 import path from 'node:path';
-const SHIM_URL = 'data:text/javascript,' + encodeURIComponent(
-  "import assert from 'node:assert/strict';\\nimport test from 'node:test';\\nexport { assert, test };\\n"
-);
+const SHIM_URL = ${JSON.stringify(pathToFileURL(path.resolve('tests/standalone-host.mjs')).href)};
 module.registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === 'orca/testing') {
@@ -31,7 +30,8 @@ const testFiles = [
   'tests/core.test.ts',
   'tests/integrations.test.ts',
   'tests/orca-state.test.ts',
-  'tests/regression.test.ts'
+  'tests/regression.test.ts',
+  'tests/worker.test.ts'
 ].map((f) => path.resolve(f))
 
 const res = spawnSync(process.execPath, ['--test', '--import', loaderUrl, ...testFiles], {

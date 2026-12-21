@@ -1,4 +1,4 @@
-import type { ClassifiedDeliverable, IntentKind } from './core/classifier.mjs'
+import type { ClassifiedDeliverable, IntentKind } from '../core/classifier.mjs'
 
 export type OpenMode = 'auto' | 'orca' | 'system' | 'reveal'
 export type OpenErrorCode =
@@ -84,12 +84,15 @@ export interface DeliverablesSnapshot {
   refreshedNotice?: boolean
   turnKey?: string
   sessionSignature?: string
+  generation?: number
+  workerId?: string
+  stale?: boolean
 }
 
 declare module 'orca' {
   interface PluginRequests {
     'deliverables.scan': {
-      input?: { workspaceId?: string; theme?: 'light' | 'dark'; forceRefresh?: boolean }
+      input: { workspaceId?: string; theme?: 'light' | 'dark'; forceRefresh?: boolean } | undefined
       output: DeliverablesSnapshot
     }
     'deliverables.open': {
@@ -126,7 +129,7 @@ declare module 'orca' {
       output: { ok: boolean; integration: IntegrationStatus; error?: string }
     }
     'deliverables.sessionSignature': {
-      input?: Record<string, never>
+      input: Record<string, never> | undefined
       output: { signature: string }
     }
   }

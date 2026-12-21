@@ -24,6 +24,7 @@ import {
   VStack
 } from '../vendor/astryx.mjs'
 import { Citation } from '../vendor/citation.mjs'
+import type { ReactNode } from 'react'
 import type {
   CardSize,
   DeliverablesSnapshot,
@@ -46,7 +47,7 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.51'
+const PLUGIN_VERSION = '0.1.52'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -309,6 +310,7 @@ function App() {
   const lastSigRef = useRef<string>('')
   const lastAutoClipRef = useRef<string>('')
   const scanSeqRef = useRef<number>(0)
+  const acceptedScanRef = useRef<{ workerId?: string; generation: number }>({ generation: 0 })
   const sessionSigRef = useRef<string | null>(null)
   const activeWorkspaceIdRef = useRef<string | null>(null)
   const workspaceInitRef = useRef<boolean>(false)
@@ -467,6 +469,10 @@ function App() {
 
   const applyIncomingSnapshot = useCallback(
     (snap: DeliverablesSnapshot, allowRefreshToast: boolean) => {
+      if (snap.stale) return
+      const accepted = acceptedScanRef.current
+      if (snap.workerId === accepted.workerId && (snap.generation || 0) < accepted.generation) return
+      acceptedScanRef.current = { workerId: snap.workerId, generation: snap.generation || 0 }
       const nextSig = sigOf(snap)
       const prevSig = lastSigRef.current
       const sameWorkspace = Boolean(prevSig) && prevSig.split('::')[0] === nextSig.split('::')[0]
@@ -553,7 +559,10 @@ function App() {
     void refresh()
 
     const d1 = window.orca.plugin.on('deliverables.updated', (raw) => {
-      applyIncomingSnapshot(raw as DeliverablesSnapshot, false)
+      const snap = raw as DeliverablesSnapshot
+      if (activeWorkspaceIdRef.current && snap.workspaceId !== activeWorkspaceIdRef.current) return
+      if (sessionSigRef.current && snap.sessionSignature !== sessionSigRef.current) return
+      applyIncomingSnapshot(snap, false)
     })
     const d2 = window.orca.on('theme', (payload) => {
       const nextMode = payload?.colorScheme === 'dark' ? 'dark' : 'light'
@@ -1517,7 +1526,7 @@ function App() {
                   (a) => presentIntegrationIds.has(a.id) && enabledList.includes(a.id)
                 ).length
 
-                const renderSubHead = (title: string, extra?: unknown) =>
+                const renderSubHead = (title: string, extra?: ReactNode) =>
                   h(
                     'div',
                     { className: 'dr-subpage-head' },
@@ -1540,7 +1549,7 @@ function App() {
                 if (settingsPage === null) {
                   const menuItems: Array<{
                     id: SettingsPage
-                    icon: unknown
+                    icon: ReactNode
                     title: string
                     sub: string
                   }> = [

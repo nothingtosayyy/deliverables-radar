@@ -12,6 +12,7 @@ export function findMatchingTranscript(
   options?: { sessionRoots?: string[]; qoderRoots?: string[]; maxCandidates?: number; home?: string; transcriptPath?: string; preferredSessionIds?: string[]; requirePreferredSession?: boolean; preferredProvider?: string }
 ): { transcriptPath: string; conversationId: string; mtimeMs: number; agentId?: string; format?: string } | null
 export type DeliverableTurnSummary = {
+  turnId: string
   userPrompt: string
   turnStartedAtMs: number
   turnCompletedAtMs: number

@@ -4,7 +4,7 @@
 
 ![Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片](./assets/readme/hero.svg)
 
-[![version 0.1.51](https://img.shields.io/badge/version-0.1.51-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 53 passed](https://img.shields.io/badge/tests-53%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.52](https://img.shields.io/badge/version-0.1.52-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 77 passed](https://img.shields.io/badge/tests-77%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、代码与可视化成果整理出来，收进右侧「交付物」面板，并在支持 Orca Chat 模式的对话末尾生成可点击的交付物卡片。过程脚本、构建模板与临时文件默认折叠，不再淹没真正的成果。
 
@@ -108,7 +108,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
   - 以上读取是因为 Orca 目前没有公开 Host API 暴露“当前激活标签/会话”；一旦 Orca 提供公开 Host API，将迁移到该 API 并移除直接数据库读取。
 - 本地读取各 Agent 的会话记录（transcript）用于分析轮次；不会读取或上传账号凭据、密钥或认证文件。
 - 不会发起额外网络请求，不会创建自定义 agent 或子代理。
-- 本地索引、prefs 语言偏好与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。
+- 本地索引、prefs 语言偏好与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。Worker 使用 `<工作区哈希>.json`，MCP / Hook 分别使用 `.mcp.json` / `.hook.json`，原子替换各自索引，不互相覆盖；磁盘图标不作为可信 HTML 使用。
 - 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `orca` / `system` / `reveal` 模式均执行该限制，并对存在路径执行 `realpath` 校验防止符号链接越界）。
 
 ### Agent 总开关与本地配置写入范围
@@ -131,9 +131,14 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 > 规则文件中的标记块为 `<!-- deliverables-radar:start -->` … `<!-- deliverables-radar:end -->`；关闭时会精确移除该块，若文件仅包含该块则删除文件。
 
+配置更新先验证全部目标文件，再备份与逐文件原子替换；无效 JSON / 对象结构或 Orca 设置写入失败会中止并回滚。提交前发现外部修改会拒绝更新，回滚时发现外部修改不会覆盖，并明确报告恢复失败。该机制处理运行时异常，不保证断电或进程强制终止时的跨文件原子性。OpenCode / OpenCode 2 在 `prefs.json` 中记录独立所有权，仅最后一个关闭时清理共享配置；完整安装状态要求全部必需项存在。
+
 ## 本地开发与验证
 
 ```bash
+npm ci
+npm run typecheck
+npm test
 orca plugin validate . --json
 orca plugin test . --json
 orca plugin check . --json
@@ -142,7 +147,7 @@ node scripts/probe-agents.mjs
 node scripts/check-repo.mjs
 ```
 
-`scripts/probe-agents.mjs` 为只读探测脚本，可查看本机各 agent 的会话目录、格式与解析出的轮次数；`scripts/check-repo.mjs` 用于校验清单、README 资源引用与仓库临时文件。
+`scripts/probe-agents.mjs` 为只读探测脚本，可查看本机各 agent 的会话目录、格式与解析出的轮次数；`scripts/check-repo.mjs` 用于校验清单、README 资源引用与仓库临时文件。`types/orca-sdk/` 保存 Orca 1.4.314 生成的编译期类型；CI 严格检查产品源码，并运行全部测试（含 Worker 的独立 Host 替身）。原生 `orca plugin test` 另行使用真实 SDK 测试边界；两者均不通过测试启停真实 Agent。
 
 ### 仓库结构
 

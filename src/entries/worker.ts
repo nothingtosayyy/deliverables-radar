@@ -20,6 +20,7 @@ import {
   writeGlobalPrefs
 } from '../core/hook-installer.mjs'
 import { OrcaIconThemeResolver } from '../core/icon-theme.mjs'
+import { atomicWrite, FileTransaction } from '../core/file-transaction.mjs'
 import type {
   CardSize,
   DeliverablesSnapshot,
@@ -65,7 +66,7 @@ function parseOrcaCliJson(stdout: string): Record<string, unknown> {
 function getBundledCliPaths(): string[] {
   const paths: string[] = []
   const resourcesCandidates = [
-    process.resourcesPath,
+    (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath,
     path.resolve(path.dirname(process.execPath), process.platform === 'darwin' ? '../Resources' : 'resources'),
     process.platform === 'win32' && process.env.LOCALAPPDATA
       ? path.join(process.env.LOCALAPPDATA, 'Programs', 'orca', 'resources')
@@ -298,7 +299,10 @@ function normalizeSettings(raw: Record<string, unknown> = {}): WorkerSettings {
     filenameClickMode,
     includeArchivedVersions: raw.includeArchivedVersions === true,
     maxCards: Number.isFinite(maxCards) && maxCards > 0 ? Math.min(maxCards, 50) : 16,
-    extraExcludedGlobs: extraRaw.split(',').map((s) => s.trim()).filter(Boolean),
+    extraExcludedGlobs: [...new Set([
+      ...extraRaw.split(',').map((s) => s.trim()).filter(Boolean),
+      ...(Array.isArray(raw.ignoredFiles) ? raw.ignoredFiles.filter((s): s is string => typeof s === 'string' && Boolean(s)) : [])
+    ])],
     scanAgySessions: raw.scanAgySessions !== false,
     agentEnabled: normalizeAgentEnabledMap(raw.agentEnabled)
   }
@@ -404,8 +408,7 @@ function workspaceIndexPath(workspacePath: string): string {
 function writeWorkspaceIndex(workspacePath: string, snapshot: DeliverablesSnapshot): void {
   try {
     const file = workspaceIndexPath(workspacePath)
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, JSON.stringify(snapshot), 'utf8')
+    atomicWrite(file, JSON.stringify(snapshot))
   } catch {
     // ignore
   }
@@ -415,7 +418,14 @@ function readWorkspaceIndex(workspacePath: string): DeliverablesSnapshot | null 
   try {
     const file = workspaceIndexPath(workspacePath)
     if (!fs.existsSync(file)) return null
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as DeliverablesSnapshot
+    const snapshot = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (!snapshot || snapshot.workspacePath !== workspacePath || typeof snapshot.turnKey !== 'string' ||
+      !Array.isArray(snapshot.deliverables) || !Array.isArray(snapshot.historyDeliverables)) return null
+    const items = [...snapshot.deliverables, ...snapshot.historyDeliverables]
+    if (!items.every((item) => item && typeof item.absPath === 'string' && path.isAbsolute(item.absPath) &&
+      typeof item.name === 'string' && typeof item.relPath === 'string' && typeof item.iconKey === 'string')) return null
+    // Disk indexes retain paths, never trusted markup from a previous process.
+    return { ...snapshot, icons: {} } as DeliverablesSnapshot
   } catch {
     return null
   }
@@ -604,6 +614,17 @@ export default function activate(orca: OrcaWorkerApi): void {
   deactivate()
   const iconResolver = new OrcaIconThemeResolver()
   let latestSnapshot: DeliverablesSnapshot | null = null
+  let scanGeneration = 0
+  const workerId = crypto.randomUUID()
+  let integrationUpdate: Promise<void> = Promise.resolve()
+  function withIntegrationUpdate<T>(update: () => Promise<T>): Promise<T> {
+    const result = integrationUpdate.then(update)
+    integrationUpdate = result.then(() => {}, () => {})
+    return result
+  }
+  function postSnapshot(snapshot: DeliverablesSnapshot) {
+    if (!snapshot.stale && snapshot.generation === scanGeneration) orca.panels.post('deliverables.updated', snapshot)
+  }
   let lastThemeMode: 'light' | 'dark' = 'dark'
   const confirmedByWorkspace = new Map<string, { snapshot: DeliverablesSnapshot; signature: string }>()
   let cachedPollWorkspaceId: string | null = null
@@ -678,6 +699,23 @@ export default function activate(orca: OrcaWorkerApi): void {
     themeMode: 'light' | 'dark' = lastThemeMode,
     options: { forceRefresh?: boolean; notifyOnDiff?: boolean } = {}
   ): Promise<DeliverablesSnapshot> {
+    const generation = ++scanGeneration
+    async function finish(snapshot: DeliverablesSnapshot, persist = false): Promise<DeliverablesSnapshot> {
+      const current = getActiveSessionInfo(snapshot.workspaceId, { home: os.homedir(), bypassCache: true })
+      if (generation !== scanGeneration || (current?.key || '') !== (snapshot.sessionSignature || '')) {
+        return { ...snapshot, generation, workerId, stale: true }
+      }
+      snapshot = { ...snapshot, generation, workerId }
+      latestSnapshot = snapshot
+      cachedPollWorkspaceId = snapshot.workspaceId
+      if (persist && snapshot.workspacePath) {
+        const key = `${snapshot.workspaceId || snapshot.workspacePath}|${snapshot.sessionSignature || ''}`
+        confirmedByWorkspace.set(key, { snapshot, signature: computeDeliverablesSignature(snapshot.deliverables, snapshot.historyDeliverables) })
+        writeWorkspaceIndex(snapshot.workspacePath, snapshot)
+      }
+      await updateStatusBar(snapshot)
+      return generation === scanGeneration ? snapshot : { ...snapshot, stale: true }
+    }
     lastThemeMode = themeMode
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
@@ -716,15 +754,12 @@ export default function activate(orca: OrcaWorkerApi): void {
         updatedAtMs: Date.now(),
         sessionSignature: ''
       }
-      latestSnapshot = empty
-      await updateStatusBar(empty)
-      return empty
+      return finish(empty)
     }
 
     const wsKey = target.workspaceId || target.workspacePath
-    cachedPollWorkspaceId = target.workspaceId
     const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir(), bypassCache: true })
-    ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
+    if (generation === scanGeneration) ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
     const sessionSignature = activeSession?.key || ''
     const activeAgentId = await resolveActiveAgentId(orca, target.workspaceId, activeSession)
     if (
@@ -752,11 +787,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         updatedAtMs: Date.now(),
         sessionSignature
       }
-      latestSnapshot = disabledSnap
-      await updateStatusBar(disabledSnap)
-      return disabledSnap
+      return finish(disabledSnap)
     }
-    const cachedConfirmed = confirmedByWorkspace.get(wsKey)
+    const cachedConfirmed = confirmedByWorkspace.get(`${wsKey}|${sessionSignature}`)
     const hostWorking = await isWorkspaceAgentWorking(orca, target.workspaceId)
 
     // Keep confirmed previous-round snapshot frozen while the agent turn is actively running.
@@ -767,8 +800,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         integration,
         sessionSignature
       }
-      latestSnapshot = frozen
-      return frozen
+      return finish(frozen)
     }
 
     const agentSessionIds = await getPreferredSessionIds(orca, target.workspaceId)
@@ -794,8 +826,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         integration,
         sessionSignature
       }
-      latestSnapshot = frozen
-      return frozen
+      return finish(frozen)
     }
 
     // Pick the newest real transcript turn that yields at least one primary deliverable.
@@ -816,7 +847,6 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     }
 
-    cachedPollWorkspaceId = target.workspaceId
     const wsAll =
       collected.workspaceFiles ||
       scanWorkspaceFiles(target.workspacePath, { extraExcludes: settings.extraExcludedGlobs })
@@ -914,7 +944,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     const turnIdentityGroup = chosenGroup || collected.groups[0] || null
     const turnKey = turnIdentityGroup
-      ? `${collected.conversationId || ''}|${turnIdentityGroup.turnStartedAtMs}|${turnIdentityGroup.userPrompt}`
+      ? `${collected.conversationId || ''}|${turnIdentityGroup.turnStartedAtMs || `unknown:${turnIdentityGroup.turnId}`}|${turnIdentityGroup.userPrompt}`
       : ''
     const prevSnapshot = cachedConfirmed?.snapshot || readWorkspaceIndex(target.workspacePath)
     if (turnKey && prevSnapshot && prevSnapshot.turnKey === turnKey) {
@@ -929,10 +959,8 @@ export default function activate(orca: OrcaWorkerApi): void {
           exists = false
         }
         if (exists) continue
-        if (!iconMap[prev.iconKey] && prevSnapshot.icons[prev.iconKey]) {
-          iconMap[prev.iconKey] = prevSnapshot.icons[prev.iconKey]
-        }
-        deliverables.push({ ...prev, missing: true })
+        if (settings.extraExcludedGlobs.length && !classifyAndRankDeliverables([prev], { userPrompt: turnIdentityGroup?.userPrompt || '', extraExcludes: settings.extraExcludedGlobs }).items.length) continue
+        deliverables.push(...attachIcons([{ ...prev, missing: true }], effectiveTheme, iconMap))
         present.add(key)
       }
     }
@@ -968,11 +996,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       ...(didChangeConfirmed ? { refreshedNotice: true } : {})
     }
 
-    confirmedByWorkspace.set(wsKey, { snapshot, signature: nextSignature })
-    latestSnapshot = snapshot
-    writeWorkspaceIndex(target.workspacePath, snapshot)
-    await updateStatusBar(snapshot)
-    return snapshot
+    return finish(snapshot, true)
   }
 
   async function updateStatusBar(snapshot: DeliverablesSnapshot): Promise<void> {
@@ -1153,7 +1177,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       )
     }
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
     return { ok: true, settings: snap.settings }
   })
 
@@ -1174,12 +1198,12 @@ export default function activate(orca: OrcaWorkerApi): void {
         (await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false }))
       return { ok: false, ignoredPattern: '', settings: snap.settings }
     }
-    const existing = currentSettings.extraExcludedGlobs
-    const existsLower = new Set(existing.map((p) => p.toLowerCase()))
-    const nextList = existsLower.has(rulePattern.toLowerCase()) ? existing : [...existing, rulePattern]
-    await orca.settings.set('extraExcludedGlobs', nextList.join(', '))
+    const existing = Array.isArray((rawSettings as Record<string, unknown>).ignoredFiles)
+      ? ((rawSettings as Record<string, unknown>).ignoredFiles as string[]).filter((p) => typeof p === 'string') : []
+    const nextList = currentSettings.extraExcludedGlobs.includes(rulePattern) ? existing : [...existing, rulePattern]
+    await orca.settings.set('ignoredFiles', nextList)
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
     return { ok: true, ignoredPattern: rulePattern, settings: snap.settings }
   })
 
@@ -1193,32 +1217,44 @@ export default function activate(orca: OrcaWorkerApi): void {
         (await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false }))
       return { ok: false, settings: snap.settings }
     }
-    const nextList = currentSettings.extraExcludedGlobs.filter(
-      (p) => p.trim().toLowerCase() !== targetLower
-    )
-    await orca.settings.set('extraExcludedGlobs', nextList.join(', '))
+    const raw = rawSettings as Record<string, unknown>
+    const exact = Array.isArray(raw.ignoredFiles) ? raw.ignoredFiles.filter((p): p is string => typeof p === 'string') : []
+    await orca.settings.set('ignoredFiles', exact.filter((p) => p.toLowerCase() !== targetLower))
+    const legacy = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs.split(',').map((p) => p.trim()).filter(Boolean) : []
+    await orca.settings.set('extraExcludedGlobs', legacy.filter((p) => p.toLowerCase() !== targetLower).join(', '))
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
     return { ok: true, settings: snap.settings }
   })
 
-  orca.panels.handle('deliverables.toggleHook', async (input) => {
+  orca.panels.handle('deliverables.toggleHook', (input) => withIntegrationUpdate(async () => {
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
-    syncGlobalPrefs(settings)
+    const transaction = new FileTransaction()
     try {
       const enable = Boolean(input.enable)
+      const available = await getOrcaInstalledAgentIds()
+      if (enable && !available) throw new Error('Orca Agent availability unavailable')
+      const selected = enable ? KNOWN_INTEGRATION_AGENTS.filter((id) => available?.includes(id)) : KNOWN_INTEGRATION_AGENTS
       setChatIntegrationEnabled({
         pluginRoot: getPluginRoot(),
         enable,
-        homeDir: os.homedir()
+        homeDir: os.homedir(),
+        transaction,
+        availableAgentIds: available,
+        agentIds: selected
       })
       const nextMap: Record<string, boolean> = { ...settings.agentEnabled }
-      for (const id of KNOWN_INTEGRATION_AGENTS) nextMap[id] = enable
-      await orca.settings.set('agentEnabled', nextMap)
-      writeGlobalPrefs({ disabledAgents: enable ? [] : [...KNOWN_INTEGRATION_AGENTS] }, os.homedir())
+      for (const id of selected) nextMap[id] = enable
+      writeGlobalPrefs({ language: settings.language, themeMode: settings.themeMode, chatCardMaxItems: settings.chatCardMaxItems, disabledAgents: enable ? (readGlobalPrefs(os.homedir()).disabledAgents || []).filter((id) => !selected.includes(id)) : [...KNOWN_INTEGRATION_AGENTS] }, os.homedir(), transaction)
+      transaction.commit()
+      try { await orca.settings.set('agentEnabled', nextMap) }
+      catch (error) {
+        try { transaction.rollback() } catch (rollbackError) { throw new Error(`${String(error)}; rollback incomplete: ${String(rollbackError)}`) }
+        throw error
+      }
       const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
-      orca.panels.post('deliverables.updated', snap)
+      postSnapshot(snap)
       return { ok: true, integration: snap.integration }
     } catch (err) {
       return {
@@ -1227,13 +1263,13 @@ export default function activate(orca: OrcaWorkerApi): void {
         error: err instanceof Error ? err.message : String(err)
       }
     }
-  })
+  }))
 
-  orca.panels.handle('deliverables.toggleAgentIntegration', async (input) => {
+  orca.panels.handle('deliverables.toggleAgentIntegration', (input) => withIntegrationUpdate(async () => {
     const agentId = String(input?.agentId || '')
     const rawSettings = await orca.settings.get().catch(() => ({}))
     const settings = normalizeSettings(rawSettings as Record<string, unknown>)
-    syncGlobalPrefs(settings)
+    const transaction = new FileTransaction()
     if (!KNOWN_INTEGRATION_AGENTS.includes(agentId)) {
       return {
         ok: false,
@@ -1243,21 +1279,30 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     try {
       const enable = Boolean(input.enable)
+      const available = await getOrcaInstalledAgentIds()
+      if (enable && (!available || !available.includes(agentId))) throw new Error(`Agent unavailable in Orca: ${agentId}`)
       setAgentIntegrationEnabled({
         pluginRoot: getPluginRoot(),
         agentId,
         enable,
-        homeDir: os.homedir()
+        homeDir: os.homedir(),
+        transaction,
+        availableAgentIds: available
       })
       const nextMap: Record<string, boolean> = { ...settings.agentEnabled, [agentId]: enable }
-      await orca.settings.set('agentEnabled', nextMap)
       const prevDisabled = readGlobalPrefs(os.homedir()).disabledAgents || []
       const nextDisabled = enable
         ? prevDisabled.filter((id) => id !== agentId)
         : [...prevDisabled, agentId]
-      writeGlobalPrefs({ disabledAgents: nextDisabled }, os.homedir())
+      writeGlobalPrefs({ language: settings.language, themeMode: settings.themeMode, chatCardMaxItems: settings.chatCardMaxItems, disabledAgents: nextDisabled }, os.homedir(), transaction)
+      transaction.commit()
+      try { await orca.settings.set('agentEnabled', nextMap) }
+      catch (error) {
+        try { transaction.rollback() } catch (rollbackError) { throw new Error(`${String(error)}; rollback incomplete: ${String(rollbackError)}`) }
+        throw error
+      }
       const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
-      orca.panels.post('deliverables.updated', snap)
+      postSnapshot(snap)
       return { ok: true, integration: snap.integration }
     } catch (err) {
       return {
@@ -1266,11 +1311,11 @@ export default function activate(orca: OrcaWorkerApi): void {
         error: err instanceof Error ? err.message : String(err)
       }
     }
-  })
+  }))
 
   orca.events.on('workspace.changed', async () => {
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
   })
 
   orca.events.on('agent.status.changed', async (ev) => {
@@ -1282,21 +1327,23 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     if (COMPLETED_AGENT_STATES.has(state)) {
       if (wsId) busyWorkspaces.delete(wsId)
-      const snap = await scanWorkspace(wsId, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
-      orca.panels.post('deliverables.updated', snap)
+      const current = await resolveWorkspaceTarget(orca)
+      if (wsId && wsId !== current.workspaceId) return
+      const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
+      postSnapshot(snap)
     }
   })
 
   orca.commands.register('deliverables.openPanel', async () => {
     await openSidebarPanel()
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: false, notifyOnDiff: false })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
     return `Deliverables: ${snap.deliverables.length}`
   })
 
   orca.commands.register('deliverables.refresh', async () => {
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
     return `Refreshed ${snap.deliverables.length}`
   })
 
@@ -1311,6 +1358,6 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.settings.onDidChange(async () => {
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
-    orca.panels.post('deliverables.updated', snap)
+    postSnapshot(snap)
   })
 }

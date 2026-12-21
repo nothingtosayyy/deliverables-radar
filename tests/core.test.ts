@@ -207,8 +207,9 @@ test('resolves Orca icon-theme SVGs and falls back safely when missing', () => {
     fs.writeFileSync(path.join(themeRoot, 'file.svg'), '<svg id="generic"></svg>', 'utf8')
 
     const resolver = new OrcaIconThemeResolver({ pluginsDir: tmpPlugins })
-    const darkWord = resolver.resolveFileIcon('report.docx', '.docx', 'dark').svg
-    assert.ok(darkWord.includes('dark-word'))
+    const rejected = resolver.resolveFileIcon('report.docx', '.docx', 'dark')
+    const darkWord = rejected.svg
+    assert.equal(rejected.key, 'fallback:.docx')
     assert.equal(/<foreignObject/i.test(darkWord), false)
     assert.equal(/\son[a-z]+\s*=/i.test(darkWord), false)
     assert.ok(resolver.resolveFileIcon('report.docx', '.docx', 'light').svg.includes('light-word'))

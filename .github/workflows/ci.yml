@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Install compiler and type dependencies
+        run: npm ci
+      - name: Typecheck product source
+        run: npm run typecheck
       - name: Syntax check JavaScript modules
         run: |
           for f in $(find src scripts -name '*.mjs'); do node --check "$f"; done

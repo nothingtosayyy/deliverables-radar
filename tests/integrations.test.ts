@@ -3,8 +3,132 @@ import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import { AGENT_CATALOG } from '../src/core/agents/catalog.mjs'
+import { FileTransaction } from '../src/core/file-transaction.mjs'
 import { ADDITIONAL_AGENT_IDS, CORE_INTEGRATION_IDS, KNOWN_INTEGRATION_AGENTS } from '../src/core/agents/integrations.mjs'
 import { getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
+
+function withConfigHome(check) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-config-safety-'))
+  const write = (rel, content) => {
+    const file = path.join(home, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+    return file
+  }
+  const toggle = (agentId, enable) => setAgentIntegrationEnabled({ pluginRoot: home, homeDir: home, agentId, enable })
+  try { check({ home, write, toggle }) } finally { fs.rmSync(home, { recursive: true, force: true }) }
+}
+
+test('OpenCode owners retain shared config until the last enabled owner disables', () => {
+  for (const order of [['opencode', 'opencode2'], ['opencode2', 'opencode']]) {
+    withConfigHome(({ home, write, toggle }) => {
+      const file = write('.opencode.json', '{"mcp":{"other":{}}}')
+      const first = toggle(order[0], true)
+      assert.equal(first.installedAgents.includes(order[0]), true)
+      assert.equal(first.installedAgents.includes(order[1]), false)
+      toggle(order[1], true)
+      const remaining = toggle(order[0], false)
+      assert.equal(remaining.installedAgents.includes(order[1]), true)
+      assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).mcp['deliverables-radar'])
+      assert.ok(fs.readFileSync(path.join(home, '.config/opencode/AGENTS.md'), 'utf8').includes('deliverables-radar:start'))
+      toggle(order[1], false)
+      assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).mcp['deliverables-radar'], undefined)
+      assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).mcp.other)
+    })
+  }
+})
+
+test('invalid second Qoder config aborts without changing the first config or backups', () => {
+  withConfigHome(({ home, write, toggle }) => {
+    const file = write('.qoder/settings.json', '{"model":"keep"}')
+    write('.qoder/mcp.json', '{invalid')
+    assert.throws(() => toggle('qoder', true), /invalid JSON/)
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"model":"keep"}')
+    assert.equal(fs.existsSync(`${file}.bak-deliverables`), false)
+    assert.equal(fs.existsSync(path.join(home, '.orca/deliverables-radar/prefs.json')), false)
+  })
+})
+
+test('invalid JSON object shapes are refused without erasing unrelated config', () => {
+  for (const text of ['[]', 'null', '{"mcpServers":[]}']) {
+    withConfigHome(({ write, toggle }) => {
+      const file = write('.codebuddy/settings.json', text)
+      assert.throws(() => toggle('codebuddy', true), /object/)
+      assert.equal(fs.readFileSync(file, 'utf8'), text)
+    })
+  }
+})
+
+test('mid-commit rename failure restores configs and existing backups', () => {
+  withConfigHome(({ home, write, toggle }) => {
+    const settings = write('.qoder/settings.json', '{"model":"keep"}')
+    const mcp = write('.qoder/mcp.json', '{"mcpServers":{"other":{}}}')
+    write('.qoder/settings.json.bak-deliverables', 'older backup')
+    const rename = fs.renameSync
+    let failed = false
+    fs.renameSync = (from, to) => {
+      if (to === mcp && !failed) { failed = true; throw new Error('simulated rename failure') }
+      return rename(from, to)
+    }
+    try { assert.throws(() => toggle('qoder', true), /simulated rename failure/) }
+    finally { fs.renameSync = rename }
+    assert.equal(fs.readFileSync(settings, 'utf8'), '{"model":"keep"}')
+    assert.equal(fs.readFileSync(mcp, 'utf8'), '{"mcpServers":{"other":{}}}')
+    assert.equal(fs.readFileSync(`${settings}.bak-deliverables`, 'utf8'), 'older backup')
+    assert.equal(fs.existsSync(`${mcp}.bak-deliverables`), false)
+    assert.equal(fs.existsSync(path.join(home, '.orca/deliverables-radar/prefs.json')), false)
+  })
+})
+
+test('config transactions refuse external edits before commit and rollback', () => {
+  withConfigHome(({ write }) => {
+    const file = write('.qoder/settings.json', 'original')
+    const staged = new FileTransaction()
+    staged.write(file, 'staged')
+    fs.writeFileSync(file, 'external')
+    assert.throws(() => staged.commit(), /changed during update/)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'external')
+    assert.equal(fs.existsSync(`${file}.bak-deliverables`), false)
+    const committed = new FileTransaction()
+    committed.write(file, 'committed')
+    committed.commit()
+    fs.writeFileSync(file, 'new external')
+    assert.throws(() => committed.rollback(), /externally changed/)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'new external')
+  })
+})
+
+test('Antigravity rule replacement and deletion both back up the previous content', () => {
+  withConfigHome(({ write, toggle }) => {
+    const rule = write('.gemini/config/rules/deliverables-radar.md', 'previous rule')
+    toggle('antigravity', true)
+    assert.equal(fs.readFileSync(`${rule}.bak-deliverables`, 'utf8'), 'previous rule')
+    const installed = fs.readFileSync(rule, 'utf8')
+    toggle('antigravity', false)
+    assert.equal(fs.existsSync(rule), false)
+    assert.equal(fs.readFileSync(`${rule}.bak-deliverables`, 'utf8'), installed)
+  })
+})
+
+test('partial integration is not reported as fully installed', () => {
+  withConfigHome(({ home, write }) => {
+    write('.claude.json', '{"mcpServers":{"deliverables-radar":{}}}')
+    write('.qoder/mcp.json', '{"mcpServers":{"deliverables-radar":{}}}')
+    write('.gemini/config/rules/deliverables-radar.md', 'rule only')
+    const status = getIntegrationStatus(home)
+    assert.equal(status.installedAgents.includes('claude'), false)
+    assert.equal(status.installedAgents.includes('qoder'), false)
+    assert.equal(status.installedAgents.includes('antigravity'), false)
+  })
+})
+
+test('explicit Orca availability rejects backend enable without writing config', () => {
+  withConfigHome(({ home, write }) => {
+    const file = write('.qoder/settings.json', '{"model":"keep"}')
+    assert.throws(() => setAgentIntegrationEnabled({ pluginRoot: home, homeDir: home, agentId: 'qoder', enable: true, availableAgentIds: [] }), /unavailable/)
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"model":"keep"}')
+  })
+})
 
 test('additional agent config writers merge and remove safely', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-agent-configs-'))

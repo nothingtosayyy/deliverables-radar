@@ -2,10 +2,149 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
-import { cleanResponseSnippet, collectDeliverableTurnGroups, findMatchingTranscript } from '../src/core/collector.mjs'
+import { cleanResponseSnippet, collectDeliverableTurnGroups, findMatchingTranscript, parseDeliverableTurns } from '../src/core/collector.mjs'
+import { OrcaIconThemeResolver } from '../src/core/icon-theme.mjs'
 import { classifyAndRankDeliverables, isHardIgnoredPath } from '../src/core/classifier.mjs'
 import { renderDeliverablesHtml } from '../src/core/card-html.mjs'
 import { I18N, SUPPORTED_EXPLICIT_LANGUAGES, normalizePluginLanguage, resolveLang } from '../src/panel/i18n'
+
+function withTranscript(rows, check) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-correctness-'))
+  try {
+    const transcriptPath = path.join(root, 'session.jsonl')
+    fs.writeFileSync(transcriptPath, rows.map((r) => JSON.stringify(r)).join('\n'))
+    check(transcriptPath, root)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+test('keeps identical generic user requests in separate completed turns', () => {
+  withTranscript([
+    { role: 'user', content: '生成报告', timestamp: '2026-12-01T01:00:00Z' },
+    { role: 'assistant', content: '第一次完成', timestamp: '2026-12-01T01:00:01Z' },
+    { role: 'user', content: '生成报告', timestamp: '2026-12-01T02:00:00Z' },
+    { role: 'assistant', content: '第二次完成', timestamp: '2026-12-01T02:00:01Z' }
+  ], (file) => {
+    const parsed = parseDeliverableTurns(file, { onlyCompletedTurns: true })
+    assert.equal(parsed.turns.length, 2)
+    assert.deepEqual(parsed.turns.map((t) => t.finalResponseText), ['第二次完成', '第一次完成'])
+  })
+})
+
+test('keeps repeated and different Codex event-only user turns', () => {
+  const rows = ['生成报告', '生成报告', '检查报告'].flatMap((message, i) => [
+    { type: 'event_msg', timestamp: `2026-12-01T0${i + 1}:00:00Z`, payload: { type: 'user_message', message } },
+    { type: 'event_msg', timestamp: `2026-12-01T0${i + 1}:00:01Z`, payload: { type: 'task_complete', last_agent_message: `完成${i}` } }
+  ])
+  withTranscript(rows, (file) => {
+    assert.deepEqual(parseDeliverableTurns(file).turns.map((t) => t.userPrompt), ['检查报告', '生成报告', '生成报告'])
+  })
+})
+
+test('deduplicates only paired Codex message representations, not subsequent requests', () => {
+  const rows = [1, 2].flatMap((i) => [
+    { type: 'event_msg', timestamp: `2026-12-01T0${i}:00:00Z`, payload: { type: 'user_message', message: '生成报告' } },
+    { type: 'response_item', timestamp: `2026-12-01T0${i}:00:00Z`, payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '生成报告' }] } },
+    { type: 'event_msg', timestamp: `2026-12-01T0${i}:00:01Z`, payload: { type: 'task_complete', last_agent_message: `完成${i}` } }
+  ])
+  withTranscript(rows, (file) => {
+    assert.equal(parseDeliverableTurns(file).turns.length, 2)
+  })
+})
+
+test('normalizes numeric seconds and milliseconds without using scan time', () => {
+  for (const timestamp of [1764547200000, 1764547200, '2025-12-01T00:00:00Z']) {
+    withTranscript([
+      { role: 'user', content: '生成报告', timestamp },
+      { role: 'assistant', content: '完成', timestamp }
+    ], (file) => {
+      const turn = parseDeliverableTurns(file).turns[0]
+      assert.equal(turn.turnStartedAtMs, 1764547200000)
+      assert.equal(turn.turnCompletedAtMs, 1764547200000)
+    })
+  }
+})
+
+test('leaves invalid turn timestamps unknown and excludes unproven modification-window files', () => {
+  withTranscript([
+    { role: 'user', content: '检查报告', timestamp: 'invalid' },
+    { role: 'assistant', content: '检查完成', timestamp: 'invalid' }
+  ], (file, root) => {
+    fs.writeFileSync(path.join(root, '无关报告.docx'), 'doc')
+    const turn = parseDeliverableTurns(file).turns[0]
+    assert.equal(turn.turnStartedAtMs, 0)
+    assert.equal(turn.turnCompletedAtMs, 0)
+    const grouped = collectDeliverableTurnGroups({ workspacePath: root, transcriptPath: file })
+    assert.equal(grouped.groups[0].candidates.some((f) => f.name === '无关报告.docx'), false)
+  })
+})
+
+test('never replaces a missing explicit tool path with a same-named file elsewhere', () => {
+  withTranscript([], (file, root) => {
+    fs.mkdirSync(path.join(root, 'other'))
+    fs.writeFileSync(path.join(root, 'other', 'report.docx'), 'other')
+    for (const target of [path.join(root, 'lost', 'report.docx'), 'lost/report.docx']) {
+      fs.writeFileSync(file, [
+        { type: 'USER_INPUT', content: '生成报告', created_at: '2026-12-01T01:00:00Z' },
+        { type: 'PLANNER_RESPONSE', content: '', tool_calls: [{ name: 'Write', args: { file_path: target } }], status: 'RUNNING' },
+        { type: 'PLANNER_RESPONSE', content: '完成', status: 'DONE', created_at: '2026-12-01T01:00:01Z' }
+      ].map((r) => JSON.stringify(r)).join('\n'))
+      const grouped = collectDeliverableTurnGroups({ workspacePath: root, transcriptPath: file })
+      const written = grouped.groups[0].candidates.filter((f) => f.fromToolWrite)
+      assert.equal(written.length, 1)
+      assert.equal(written[0].absPath, path.join(root, 'lost', 'report.docx'))
+      assert.equal(written[0].missing, true)
+    }
+  })
+})
+
+test('a later reference does not steal a deliverable from its production turn', () => {
+  withTranscript([], (file, root) => {
+    const report = path.join(root, '历史报告.docx')
+    fs.writeFileSync(report, 'report')
+    fs.utimesSync(report, new Date('2026-12-01T01:00:01Z'), new Date('2026-12-01T01:00:01Z'))
+    fs.writeFileSync(file, [
+      { type: 'USER_INPUT', content: '生成历史报告', created_at: '2026-12-01T01:00:00Z' },
+      { type: 'PLANNER_RESPONSE', content: '', tool_calls: [{ name: 'Write', args: { file_path: report } }], status: 'RUNNING' },
+      { type: 'PLANNER_RESPONSE', content: '历史报告.docx 已生成', status: 'DONE', created_at: '2026-12-01T01:00:02Z' },
+      { type: 'USER_INPUT', content: '解释昨天的成果', created_at: '2026-12-02T01:00:00Z' },
+      { type: 'PLANNER_RESPONSE', content: '历史报告.docx 是昨天的成果', status: 'DONE', created_at: '2026-12-02T01:00:01Z' }
+    ].map((r) => JSON.stringify(r)).join('\n'))
+    const grouped = collectDeliverableTurnGroups({ workspacePath: root, transcriptPath: file })
+    assert.equal(grouped.groups[0].candidates.some((f) => f.absPath === report), false)
+    assert.equal(grouped.groups[1].candidates.some((f) => f.absPath === report), true)
+  })
+})
+
+test('external SVG icons reject executable and encoded markup but keep static shapes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-svg-boundary-'))
+  try {
+    const theme = path.join(root, 'theme')
+    fs.mkdirSync(theme)
+    fs.writeFileSync(path.join(theme, 'orca-plugin.json'), JSON.stringify({ contributes: { iconThemes: [{ id: 'dark', path: 'theme.json' }] } }))
+    fs.writeFileSync(path.join(theme, 'theme.json'), JSON.stringify({ fileExtensions: { docx: 'icon.svg' } }))
+    const cases = [
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="java&#x73;cript:void(0)"><path d="M0 0"/></a></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>void(0)</script><path d="M0 0"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>test</div></foreignObject></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="void(0)"><path d="M0 0"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><use href="https://invalid.example/icon.svg#icon"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="href" values="javascript:void(0)"/></svg>'
+    ]
+    for (const content of cases) {
+      fs.writeFileSync(path.join(theme, 'icon.svg'), content)
+      const icon = new OrcaIconThemeResolver({ pluginsDir: root }).resolveFileIcon('report.docx', '.docx')
+      assert.equal(icon.key, 'fallback:.docx')
+    }
+    fs.writeFileSync(path.join(theme, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#123456" d="M0 0h24v24z"/></svg>')
+    const safe = new OrcaIconThemeResolver({ pluginsDir: root }).resolveFileIcon('report.docx', '.docx')
+    assert.equal(safe.key, 'dark:icon.svg')
+    assert.ok(safe.svg.includes('#123456'))
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
 
 function writeQoderSession(dir, id, cwd, lines) {
   fs.mkdirSync(dir, { recursive: true })

@@ -8,6 +8,7 @@ export interface CandidateFile {
   ext: string
   sizeBytes: number
   mtimeMs: number
+  missing?: boolean
   fromToolWrite?: boolean
   fromCommand?: boolean
   mentionedInResponse?: boolean
@@ -24,6 +25,7 @@ export interface ClassifiedDeliverable {
   sizeBytes: number
   sizeLabel: string
   mtimeMs: number
+  missing?: boolean
   tier: DeliverableTier
   roleKey: string
   roleLabel: string

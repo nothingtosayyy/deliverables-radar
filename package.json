@@ -1,0 +1,14 @@
+{
+  "name": "deliverables-radar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/run-ci-tests.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "typescript": "5.9.3"
+  }
+}

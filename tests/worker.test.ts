@@ -2,8 +2,260 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import crypto from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import * as main from '../src/entries/worker'
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { promisify } from 'node:util'
+
+const nativeExecFile = childProcess.execFile
+const fixtureExecFile = (file, args, options, callback) => {
+  if (args.includes('agent') && args.includes('installed')) {
+    queueMicrotask(() => callback(null, JSON.stringify({ result: { agents: [{ id: 'qoder' }, { id: 'antigravity' }] } }), ''))
+    return { kill() {} }
+  }
+  return nativeExecFile(file, args, options, callback)
+}
+fixtureExecFile[promisify.custom] = (...args) => new Promise((resolve, reject) => {
+  fixtureExecFile(...args, (error, stdout, stderr) => error ? reject(error) : resolve({ stdout, stderr }))
+})
+childProcess.execFile = fixtureExecFile
+syncBuiltinESMExports()
+let main
+try { main = await import('../src/entries/worker') }
+finally { childProcess.execFile = nativeExecFile; syncBuiltinESMExports() }
+
+async function withWorkerScenario(settings, check) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-worker-correctness-'))
+  const home = path.join(root, 'home')
+  const ws = path.join(root, 'ws')
+  const other = path.join(root, 'other')
+  const data = path.join(root, 'orca-data')
+  const profile = path.join(data, 'profiles', 'local-default')
+  const env = Object.fromEntries(['HOME', 'USERPROFILE', 'APPDATA', 'ORCA_USER_DATA_PATH'].map((key) => [key, process.env[key]]))
+  const workers = []
+  let ps
+  let domain
+  try {
+    for (const dir of [home, ws, other, profile]) fs.mkdirSync(dir, { recursive: true })
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), ORCA_USER_DATA_PATH: data })
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+    ps = new DatabaseSync(path.join(profile, 'profile-state.db'))
+    ps.exec('CREATE TABLE profile_state_documents (domain TEXT PRIMARY KEY, payload TEXT); CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT);')
+    ps.prepare('INSERT INTO profile_state_documents VALUES (?, ?)').run('workspaceSession', JSON.stringify({}))
+    domain = new DatabaseSync(path.join(data, 'agent-session-domain.db'))
+    domain.exec('CREATE TABLE agent_session_records (session_id TEXT PRIMARY KEY, record_json TEXT);')
+    const scenario = {
+      root, home, ws, other, activeWorkspace: 'ws-a',
+      activateSession(id) {
+        ps.prepare('UPDATE profile_state_documents SET payload = ? WHERE domain = ?').run(JSON.stringify({ activeTabIdByWorktree: { 'ws-a': `structured-agent-session-${id}` } }), 'workspaceSession')
+        domain.prepare('INSERT OR REPLACE INTO agent_session_records VALUES (?, ?)').run(id, JSON.stringify({ provider: 'qoder', providerConversationTitle: { providerSessionId: id } }))
+      },
+      transcript(id, name) {
+        const dir = path.join(home, '.qoder', 'projects', 'C--fake')
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, `${id}.jsonl`), [
+          { type: 'user', cwd: ws, timestamp: '2026-12-01T01:00:00Z', message: { role: 'user', content: '生成报告 docx' } },
+          { type: 'assistant', cwd: ws, timestamp: '2026-12-01T01:00:01Z', message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: `${name} 已完成` }] } }
+        ].map((r) => JSON.stringify(r)).join('\n'))
+      },
+      async mount(results = {}) {
+        const host = mockHost({ settings: workers.at(-1)?.host.data().settings || settings, results: {
+          'workspace.readContext': () => ({ workspaceId: scenario.activeWorkspace, displayName: 'TestRepo', branch: 'main', terminals: [] }),
+          'workspace.list': { workspaces: [
+            { id: 'ws-a', kind: 'folder', name: 'Current', path: ws, hostId: 'local', branch: 'main' },
+            { id: 'ws-b', kind: 'folder', name: 'Other', path: other, hostId: 'local', branch: 'main' }
+          ], truncated: false },
+          ...results
+        } })
+        const worker = await mountWorker(main, { host })
+        workers.push(worker)
+        return worker
+      }
+    }
+    await check(scenario)
+  } finally {
+    for (const worker of workers) await worker.deactivate()
+    ps?.close()
+    domain?.close()
+    for (const [key, value] of Object.entries(env)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+test('never freezes session A output under session B identity', async () => {
+  await withWorkerScenario({ scanAgySessions: true, agentEnabled: { qoder: true } }, async (s) => {
+    fs.writeFileSync(path.join(s.ws, 'report_a.docx'), 'a')
+    fs.writeFileSync(path.join(s.ws, 'report_b.docx'), 'b')
+    s.transcript('sess-a', 'report_a.docx')
+    s.transcript('sess-b', 'report_b.docx')
+    s.activateSession('sess-a')
+    const worker = await s.mount()
+    const a = await worker.request('deliverables.scan')
+    assert.equal(a.conversationId, 'sess-a')
+    assert.equal(a.deliverables.some((f) => f.name === 'report_a.docx'), true)
+    s.activateSession('sess-b')
+    await worker.emit('agent.status.changed', { workspaceId: 'ws-a', paneKey: 'pane-b', state: 'working', receivedAt: Date.now() })
+    const b = await worker.request('deliverables.scan')
+    assert.equal(b.conversationId, 'sess-b')
+    assert.equal(b.deliverables.some((f) => f.name === 'report_a.docx'), false)
+  })
+})
+
+test('does not publish another workspace when its background agent completes', async () => {
+  await withWorkerScenario({ scanAgySessions: false }, async (s) => {
+    fs.writeFileSync(path.join(s.ws, 'current_report.docx'), 'current')
+    fs.writeFileSync(path.join(s.other, 'other_report.docx'), 'other')
+    const worker = await s.mount()
+    await worker.request('deliverables.scan')
+    const count = worker.posts.length
+    await worker.emit('agent.status.changed', { workspaceId: 'ws-b', paneKey: 'background', state: 'done', receivedAt: Date.now() })
+    assert.equal(worker.posts.length, count)
+    const current = await worker.request('deliverables.scan')
+    assert.equal(current.workspaceId, 'ws-a')
+  })
+})
+
+test('an older asynchronous scan cannot publish after a newer workspace scan', async () => {
+  await withWorkerScenario({ scanAgySessions: false }, async (s) => {
+    fs.writeFileSync(path.join(s.ws, 'old_report.docx'), 'old')
+    fs.writeFileSync(path.join(s.other, 'new_report.docx'), 'new')
+    let release
+    let entered
+    const waiting = new Promise((resolve) => { entered = resolve })
+    let nextEntered
+    const nextWaiting = new Promise((resolve) => { nextEntered = resolve })
+    let calls = 0
+    const worker = await s.mount({ 'workspace.readContext': () => {
+      if (++calls === 1) return new Promise((resolve) => { release = resolve; entered() })
+      nextEntered()
+      return { workspaceId: 'ws-b', displayName: 'Other', branch: 'main', terminals: [] }
+    } })
+    const old = worker.request('deliverables.scan')
+    await waiting
+    const next = worker.request('deliverables.scan')
+    await nextWaiting
+    release({ workspaceId: 'ws-a', displayName: 'Current', branch: 'main', terminals: [] })
+    const newer = await next
+    assert.equal(newer.workspaceId, 'ws-b')
+    const stale = await old
+    assert.equal(stale.stale, true)
+    const current = await worker.request('deliverables.scan')
+    assert.equal(current.workspaceId, 'ws-b')
+    assert.equal(worker.posts.some((p) => p.payload?.workspaceId === 'ws-a'), false)
+  })
+})
+
+test('exact ignore preserves comma filenames and survives worker restart', async () => {
+  await withWorkerScenario({ scanAgySessions: false }, async (s) => {
+    const target = path.join(s.ws, '预算,终稿.docx')
+    fs.writeFileSync(target, 'target')
+    fs.writeFileSync(path.join(s.ws, '财务终稿.docx'), 'other')
+    const worker = await s.mount()
+    const result = await worker.request('deliverables.ignoreFile', { absPath: target, relPath: '预算,终稿.docx' })
+    assert.equal(result.ok, true)
+    const check = async (w) => {
+      const snap = await w.request('deliverables.scan', { forceRefresh: true })
+      assert.equal(snap.historyDeliverables.some((f) => f.name === '预算,终稿.docx'), false)
+      assert.equal(snap.historyDeliverables.some((f) => f.name === '财务终稿.docx'), true)
+    }
+    await check(worker)
+    const restarted = await s.mount()
+    await check(restarted)
+    await restarted.request('deliverables.unignoreFile', { pattern: result.ignoredPattern })
+    assert.equal((await restarted.request('deliverables.scan')).historyDeliverables.length, 2)
+  })
+})
+
+test('MCP and Hook preserve the full Worker index and deleted-record retention', async () => {
+  await withWorkerScenario({ scanAgySessions: true, agentEnabled: { qoder: true } }, async (s) => {
+    const target = path.join(s.ws, 'retained_report.docx')
+    fs.writeFileSync(target, 'report')
+    s.transcript('sess-retained', 'retained_report.docx')
+    s.activateSession('sess-retained')
+    const worker = await s.mount()
+    const before = await worker.request('deliverables.scan')
+    assert.equal(before.deliverables.some((f) => f.absPath === target), true)
+    const hash = crypto.createHash('sha1').update(path.resolve(s.ws)).digest('hex').slice(0, 12)
+    const index = path.join(s.home, '.orca', 'deliverables-radar', `${hash}.json`)
+    const original = fs.readFileSync(index, 'utf8')
+    fs.unlinkSync(target)
+    const mcp = spawnSync(process.execPath, [path.resolve('src/entries/mcp-server.mjs')], {
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'deliverables_summarize', arguments: { workspacePath: s.ws } } }) + '\n',
+      encoding: 'utf8', env: { ...process.env, ORCA_CHAT_SCRATCH_DIR: path.join(s.root, 'scratch') }
+    })
+    assert.equal(mcp.status, 0, mcp.stderr)
+    assert.equal(fs.readFileSync(index, 'utf8'), original)
+    const hook = spawnSync(process.execPath, [path.resolve('src/entries/hook-bridge.mjs')], {
+      input: JSON.stringify({ hookEventName: 'PostInvocation', cwd: s.ws }), encoding: 'utf8', env: process.env
+    })
+    assert.equal(hook.status, 0, hook.stderr)
+    assert.equal(fs.readFileSync(index, 'utf8'), original)
+    const restarted = await s.mount()
+    const after = await restarted.request('deliverables.scan')
+    assert.equal(after.deliverables.some((f) => f.absPath === target && f.missing), true)
+  })
+})
+
+test('concurrent Agent toggles preserve both settings changes', async () => {
+  await withWorkerScenario({ scanAgySessions: false, agentEnabled: { qoder: true, antigravity: true } }, async (s) => {
+    fs.mkdirSync(path.join(s.home, '.qoder'))
+    fs.mkdirSync(path.join(s.home, '.gemini/config'), { recursive: true })
+    const worker = await s.mount()
+    const results = await Promise.all(['qoder', 'antigravity'].map((agentId) => worker.request('deliverables.toggleAgentIntegration', { agentId, enable: false })))
+    assert.equal(results.every((result) => result.ok), true)
+    assert.equal(worker.host.data().settings.agentEnabled.qoder, false)
+    assert.equal(worker.host.data().settings.agentEnabled.antigravity, false)
+  })
+})
+
+test('disk indexes reject corrupt shapes and never reuse persisted SVG markup', async () => {
+  await withWorkerScenario({ scanAgySessions: true, agentEnabled: { qoder: true } }, async (s) => {
+    const target = path.join(s.ws, 'retained_report.docx')
+    fs.writeFileSync(target, 'report')
+    s.transcript('sess-index', 'retained_report.docx')
+    s.activateSession('sess-index')
+    const first = await s.mount()
+    const before = await first.request('deliverables.scan')
+    const hash = crypto.createHash('sha1').update(path.resolve(s.ws)).digest('hex').slice(0, 12)
+    const index = path.join(s.home, '.orca', 'deliverables-radar', `${hash}.json`)
+    fs.unlinkSync(target)
+    for (const corrupted of [null, { ...before, deliverables: {} }, { ...before, workspacePath: s.other }]) {
+      fs.writeFileSync(index, JSON.stringify(corrupted))
+      const worker = await s.mount()
+      const result = await worker.request('deliverables.scan')
+      assert.equal(result.deliverables.some((f) => f.absPath === target), false)
+    }
+    const unsafe = '<svg onload="alert(1)"><script>alert(1)</script></svg>'
+    fs.writeFileSync(index, JSON.stringify({ ...before, icons: Object.fromEntries(Object.keys(before.icons).map((key) => [key, unsafe])) }))
+    const worker = await s.mount()
+    const result = await worker.request('deliverables.scan')
+    assert.equal(result.deliverables.some((f) => f.absPath === target && f.missing), true)
+    assert.equal(JSON.stringify(result.icons).includes('alert(1)'), false)
+  })
+})
+
+test('Orca settings failure restores integration config, preferences and backups', async () => {
+  await withWorkerScenario({ scanAgySessions: false }, async (s) => {
+    const dir = path.join(s.home, '.qoder')
+    fs.mkdirSync(dir)
+    const config = path.join(dir, 'settings.json')
+    fs.writeFileSync(config, '{"model":"keep"}')
+    const worker = await s.mount({ 'settings.set': () => { throw new Error('settings persistence failed') } })
+    const result = await worker.request('deliverables.toggleAgentIntegration', { agentId: 'qoder', enable: true })
+    assert.equal(result.ok, false)
+    assert.match(result.error, /settings persistence failed/)
+    assert.equal(fs.readFileSync(config, 'utf8'), '{"model":"keep"}')
+    assert.equal(fs.existsSync(`${config}.bak-deliverables`), false)
+    assert.equal(fs.existsSync(path.join(dir, 'mcp.json')), false)
+    const prefs = path.join(s.home, '.orca/deliverables-radar/prefs.json')
+    assert.equal(fs.existsSync(prefs), false)
+  })
+})
 
 test('separates current session vs history deliverables, freezes during working, and opens in Orca', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-ws-root-'))

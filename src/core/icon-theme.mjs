@@ -20,15 +20,43 @@ export function getOrcaPluginsDir(homeDir = os.homedir()) {
 }
 
 function sanitizeSvg(svgText) {
-  if (!svgText || typeof svgText !== 'string') return ''
-  const trimmed = svgText
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(?:href|xlink:href)\s*=\s*(["'])\s*javascript:[\s\S]*?\1/gi, '')
-    .trim()
-  const idx = trimmed.indexOf('<svg')
-  return idx >= 0 ? trimmed.slice(idx) : ''
+  if (typeof svgText !== 'string') return ''
+  const svg = svgText.replace(/^\s*<\?xml[^?]*\?>/, '').replace(/<!--[\s\S]*?-->/g, '').trim()
+  if (!svg.startsWith('<svg') || /[&!]/.test(svg)) return ''
+  const tags = new Set(['svg', 'g', 'defs', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'use', 'symbol', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask'])
+  const attributes = new Set(['xmlns', 'xmlns:xlink', 'id', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'fill-rule', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'transform', 'preserveAspectRatio', 'vector-effect', 'clip-path', 'clip-rule', 'mask', 'filter', 'href', 'xlink:href', 'gradientUnits', 'gradientTransform', 'spreadMethod', 'offset', 'stop-color', 'stop-opacity', 'color'])
+  const fragment = /^#[a-zA-Z_][\w.-]*$/
+  const paint = /^(?:none|currentColor|transparent|[a-zA-Z]+|#[\da-fA-F]{3,8}|(?:rgb|hsl)a?\([\d.,%\s+-]+\)|url\(#[a-zA-Z_][\w.-]*\))$/
+  const stack = []
+  let end = 0
+  let roots = 0
+  for (const token of svg.matchAll(/<([^<>]*)>/g)) {
+    if (svg.slice(end, token.index).trim()) return ''
+    end = token.index + token[0].length
+    const closing = /^\/([a-zA-Z][\w:-]*)\s*$/.exec(token[1])
+    if (closing) {
+      if (stack.pop() !== closing[1]) return ''
+      continue
+    }
+    const opening = /^([a-zA-Z][\w:-]*)([\s\S]*?)\/?\s*$/.exec(token[1])
+    if (!opening || !tags.has(opening[1])) return ''
+    if (stack.length === 0 && (++roots !== 1 || opening[1] !== 'svg')) return ''
+    const seen = new Set()
+    let rest = opening[2]
+    while (rest.trim()) {
+      const attr = /^\s+([a-zA-Z][\w:-]*)\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)')/.exec(rest)
+      if (!attr || !attributes.has(attr[1]) || seen.has(attr[1])) return ''
+      const value = attr[2] ?? attr[3]
+      seen.add(attr[1])
+      if (attr[1] === 'xmlns' && value !== 'http://www.w3.org/2000/svg') return ''
+      if (attr[1] === 'xmlns:xlink' && value !== 'http://www.w3.org/1999/xlink') return ''
+      if (['href', 'xlink:href'].includes(attr[1]) && !fragment.test(value)) return ''
+      if (['fill', 'stroke', 'stop-color', 'color', 'filter', 'clip-path', 'mask'].includes(attr[1]) && !paint.test(value)) return ''
+      rest = rest.slice(attr[0].length)
+    }
+    if (!/\/\s*$/.test(token[1])) stack.push(opening[1])
+  }
+  return roots === 1 && stack.length === 0 && !svg.slice(end).trim() ? svg : ''
 }
 
 function getFallbackSvg(ext) {

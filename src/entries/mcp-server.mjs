@@ -7,17 +7,18 @@ import { classifyAndRankDeliverables } from '../core/classifier.mjs'
 import { collectCandidateFiles } from '../core/collector.mjs'
 import { emitChatVisualCard } from '../core/card-html.mjs'
 import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer.mjs'
+import { atomicWrite } from '../core/file-transaction.mjs'
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.51'
+  version: '0.1.52'
 }
 
 const TOOLS = [
   {
     name: 'deliverables_summarize',
     description:
-      'Call this tool once near the end of any turn that creates or updates user-facing deliverables (documents, reports, spreadsheets, diagrams, HTML previews, exported images, or requested code artifacts). It collects and ranks deliverables, filters out intermediate process scripts, updates the Orca Deliverables sidebar, and returns the exact ::orca-visual inline deliverable card line to include at the very bottom of your final reply.',
+      'Call this tool once near the end of any turn that creates or updates user-facing deliverables (documents, reports, spreadsheets, diagrams, HTML previews, exported images, or requested code artifacts). It collects and ranks deliverables, filters out intermediate process scripts, saves a local MCP index, and returns the exact ::orca-visual inline deliverable card line to include at the very bottom of your final reply.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -53,7 +54,7 @@ function writeIndexSnapshot(workspacePath, snapshot) {
     const dir = getDeliverablesIndexDir(os.homedir())
     fs.mkdirSync(dir, { recursive: true })
     const hash = crypto.createHash('sha1').update(path.resolve(workspacePath)).digest('hex').slice(0, 12)
-    fs.writeFileSync(path.join(dir, `${hash}.json`), JSON.stringify(snapshot, null, 2), 'utf8')
+    atomicWrite(path.join(dir, `${hash}.mcp.json`), JSON.stringify(snapshot, null, 2))
   } catch (err) {
     process.stderr.write(`[deliverables-radar mcp] index write warning: ${String(err)}\n`)
   }

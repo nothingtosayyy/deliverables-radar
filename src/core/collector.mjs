@@ -608,6 +608,7 @@ export function parseDeliverableTurns(transcriptPath, options = {}) {
     const t = summarizeTurnSteps(turns[i])
     out.push({
       ...t,
+      turnId: String(i),
       turnScope: i === turns.length - 1 ? 'current' : 'recent_session'
     })
   }
@@ -775,7 +776,21 @@ function normalizeCodexSteps(steps) {
   const out = []
   let skipSynthetic = false
   let lastAssistantText = ''
-  let lastUserText = ''
+  let pendingUser = null
+  const pushUser = (text, ts, kind) => {
+    if (text.startsWith('[Deliverables Radar]')) {
+      skipSynthetic = true
+      return
+    }
+    if (pendingUser && !pendingUser.paired && pendingUser.kind !== kind && pendingUser.text === text) {
+      pendingUser.paired = true
+      return
+    }
+    pendingUser = { text, kind, paired: false }
+    skipSynthetic = false
+    lastAssistantText = ''
+    out.push({ type: 'USER_INPUT', content: text, created_at: ts })
+  }
   for (const rec of steps) {
     if (!rec || typeof rec !== 'object') continue
     const payload = rec.payload || {}
@@ -791,15 +806,9 @@ function normalizeCodexSteps(steps) {
       if (payload.role === 'user') {
         const t = texts.trim()
         if (/^<environment_context>|^# Context from my IDE setup|^<permissions/i.test(t)) continue
-        if (t.startsWith('[Deliverables Radar]')) {
-          skipSynthetic = true
-          continue
-        }
-        if (t === lastUserText) continue
-        lastUserText = t
-        skipSynthetic = false
-        out.push({ type: 'USER_INPUT', content: t, created_at: ts })
+        pushUser(t, ts, 'response_item')
       } else if (payload.role === 'assistant') {
+        pendingUser = null
         if (skipSynthetic) continue
         lastAssistantText = texts
         out.push({ type: 'PLANNER_RESPONSE', content: texts, tool_calls: [], status: 'DONE', created_at: ts })
@@ -807,6 +816,7 @@ function normalizeCodexSteps(steps) {
       continue
     }
     if (rec.type === 'response_item' && (payload.type === 'function_call' || payload.type === 'custom_tool_call')) {
+      pendingUser = null
       if (skipSynthetic) continue
       const name = String(payload.name || '')
       let args = {}
@@ -847,17 +857,12 @@ function normalizeCodexSteps(steps) {
       }
       continue
     }
-    if (rec.type === 'event_msg' && payload.type === 'user_message' && !lastUserText) {
+    if (rec.type === 'event_msg' && payload.type === 'user_message') {
       const msg = typeof payload.message === 'string' ? payload.message.trim() : ''
       if (!msg) continue
-      if (msg.startsWith('[Deliverables Radar]')) {
-        skipSynthetic = true
-        continue
-      }
-      skipSynthetic = false
-      lastUserText = msg
-      out.push({ type: 'USER_INPUT', content: msg, created_at: ts })
+      pushUser(msg, ts, 'event_msg')
     } else if (rec.type === 'event_msg' && payload.type === 'task_complete') {
+      pendingUser = null
       if (skipSynthetic) continue
       const content =
         (typeof payload.last_agent_message === 'string' && payload.last_agent_message.trim()) ||
@@ -979,7 +984,6 @@ function extractGenericToolCalls(content, holder) {
 function normalizeGenericSteps(steps) {
   const out = []
   let skipSynthetic = false
-  let lastUserText = ''
   const pushUser = (text, ts) => {
     const t = String(text || '').trim()
     if (!t) return false
@@ -987,8 +991,6 @@ function normalizeGenericSteps(steps) {
       skipSynthetic = true
       return false
     }
-    if (t === lastUserText) return false
-    lastUserText = t
     skipSynthetic = false
     out.push({ type: 'USER_INPUT', content: t, created_at: ts })
     return true
@@ -996,10 +998,7 @@ function normalizeGenericSteps(steps) {
 
   for (const step of steps) {
     if (!step || typeof step !== 'object') continue
-    const ts =
-      step.timestamp ||
-      step.created_at ||
-      (typeof step.time === 'number' ? new Date(step.time).toISOString() : step.time)
+    const ts = step.timestamp ?? step.created_at ?? step.time
 
     const genericMsg =
       step.message && typeof step.message === 'object'
@@ -1089,10 +1088,19 @@ function normalizeGenericSteps(steps) {
   return out
 }
 
+function timestampMs(value) {
+  if (typeof value === 'number') {
+    const ms = Math.abs(value) < 100_000_000_000 ? value * 1000 : value
+    return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? ms : 0
+  }
+  const ms = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(ms) ? ms : 0
+}
+
 function summarizeTurnSteps(turnSteps) {
   let userPrompt = ''
-  let turnStartedAtMs = Date.now()
-  let turnCompletedAtMs = turnStartedAtMs
+  let turnStartedAtMs = 0
+  let turnCompletedAtMs = 0
   let finalResponseText = ''
   /** @type {Set<string>} */
   const toolWriteTokens = new Set()
@@ -1100,19 +1108,12 @@ function summarizeTurnSteps(turnSteps) {
   const commandTokens = new Set()
 
   for (const step of turnSteps) {
-    if (step.created_at) {
-      const ms = Date.parse(step.created_at)
-      if (Number.isFinite(ms)) turnCompletedAtMs = Math.max(turnCompletedAtMs, ms)
-    }
+    const ms = timestampMs(step.created_at)
+    if (ms) turnCompletedAtMs = Math.max(turnCompletedAtMs, ms)
     if (step.type === 'USER_INPUT') {
       userPrompt = extractCleanUserPrompt(step.content || '')
-      if (step.created_at) {
-        const ms = Date.parse(step.created_at)
-        if (Number.isFinite(ms)) {
-          turnStartedAtMs = ms
-          turnCompletedAtMs = ms
-        }
-      }
+      turnStartedAtMs = ms
+      turnCompletedAtMs = ms
     }
     if (step.type === 'PLANNER_RESPONSE') {
       if (typeof step.content === 'string' && step.content.trim()) {
@@ -1341,14 +1342,9 @@ function resolveTokenInIndex(token, workspacePath, index) {
       return null
     }
   }
+  if (path.isAbsolute(token)) return null
   const relKey = token.replace(/\\/g, '/').toLowerCase()
   if (index.byRel.has(relKey)) return index.byRel.get(relKey)
-  const baseKey = path.basename(token).toLowerCase()
-  const matches = index.byName.get(baseKey)
-  if (matches && matches.length > 0) {
-    matches.sort((a, b) => b.mtimeMs - a.mtimeMs)
-    return matches[0]
-  }
   if (workspacePath) {
     const joined = path.resolve(workspacePath, token)
     if (fs.existsSync(joined)) {
@@ -1369,6 +1365,9 @@ function resolveTokenInIndex(token, workspacePath, index) {
       }
     }
   }
+  if (/[\\/]/.test(token)) return null
+  const matches = index.byName.get(path.basename(token).toLowerCase())
+  if (matches?.length) return matches.length === 1 ? matches[0] : null
   return fuzzyResolveToken(token, index)
 }
 
@@ -1412,7 +1411,9 @@ export function collectCandidateFiles(params) {
 
   const userPrompt = params.userPrompt || turn?.userPrompt || ''
   const finalResponseText = turn?.finalResponseText || ''
-  const turnWindowStart = turn?.turnStartedAtMs ? turn.turnStartedAtMs - 10_000 : Date.now() - (params.recentWindowHours ?? 24) * 3600_000
+  const turnWindowStart = turn
+    ? turn.turnStartedAtMs ? turn.turnStartedAtMs - 10_000 : Number.POSITIVE_INFINITY
+    : Date.now() - (params.recentWindowHours ?? 24) * 3600_000
   const turnWindowEnd =
     onlyCompletedTurns && turn?.turnCompletedAtMs
       ? turn.turnCompletedAtMs + 10_000
@@ -1531,7 +1532,7 @@ export function collectCandidateFiles(params) {
 
 /**
  * Collect workspace candidate files grouped by the real transcript turns that produced them.
- * Newest turn first; a file is owned by the newest turn that referenced or touched it.
+ * Newest turn first; production evidence takes precedence over later references.
  *
  * @param {{
  *   workspacePath: string,
@@ -1557,7 +1558,8 @@ export function collectDeliverableTurnGroups(params) {
           home: params.home,
           transcriptPath: params.transcriptPath,
           preferredSessionIds: params.preferredSessionIds,
-          requirePreferredSession: params.requirePreferredSession
+          requirePreferredSession: params.requirePreferredSession,
+          preferredProvider: params.preferredProvider
         })
       : null
   const parsed = transcriptMatch
@@ -1571,9 +1573,23 @@ export function collectDeliverableTurnGroups(params) {
   const index = buildFileIndex(wsFiles)
   const claimed = new Set()
   const groups = []
+  const owners = new Map()
+  for (const turn of parsed?.turns || []) {
+    const start = turn.turnStartedAtMs ? turn.turnStartedAtMs - 10_000 : Number.POSITIVE_INFINITY
+    const end = turn.turnCompletedAtMs ? turn.turnCompletedAtMs + 10_000 : Number.POSITIVE_INFINITY
+    const produced = turn.toolWriteTokens.map((tok) =>
+      resolveTokenInIndex(tok, workspacePath, index) || synthesizeMissingFile(tok, workspacePath, turn.turnCompletedAtMs)
+    )
+    produced.push(...wsFiles.filter((f) => f.mtimeMs >= start && f.mtimeMs <= end))
+    for (const file of produced) {
+      if (!file) continue
+      const key = normalizePathKey(file.absPath)
+      if (!owners.has(key)) owners.set(key, turn)
+    }
+  }
 
   for (const turn of parsed?.turns || []) {
-    const windowStart = turn.turnStartedAtMs ? turn.turnStartedAtMs - 10_000 : 0
+    const windowStart = turn.turnStartedAtMs ? turn.turnStartedAtMs - 10_000 : Number.POSITIVE_INFINITY
     const windowEnd = turn.turnCompletedAtMs ? turn.turnCompletedAtMs + 10_000 : Number.POSITIVE_INFINITY
     /** @type {Map<string, import('./classifier.mjs').CandidateFile>} */
     const candidates = new Map()
@@ -1581,7 +1597,7 @@ export function collectDeliverableTurnGroups(params) {
     const add = (fileInfo, flags = {}) => {
       if (!fileInfo) return
       const key = normalizePathKey(fileInfo.absPath)
-      if (claimed.has(key)) return
+      if (claimed.has(key) || (owners.has(key) && owners.get(key) !== turn)) return
       const snippet = flags.mentionedInResponse ? extractSnippetForFile(turn.finalResponseText, fileInfo.name) : ''
       const prev = candidates.get(key)
       if (!prev) {

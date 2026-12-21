@@ -1,19 +1,23 @@
+import type { FileTransaction } from './file-transaction.mjs'
+
+export interface GlobalPrefs {
+  tailCardOpenMode: 'last' | 'system' | 'orca'
+  lastTailOpenMode: 'system' | 'orca'
+  disabledAgents: string[]
+  language: string
+  themeMode: 'auto' | 'light' | 'dark'
+  chatCardMaxItems: number
+}
+
 export function getGeminiConfigDir(homeDir?: string): string
 export function getDeliverablesIndexDir(homeDir?: string): string
 export function getGlobalPrefsPath(homeDir?: string): string
-export function readGlobalPrefs(homeDir?: string): {
-  tailCardOpenMode: 'last' | 'system' | 'orca'
-  lastTailOpenMode: 'system' | 'orca'
-  disabledAgents: string[]
-}
+export function readGlobalPrefs(homeDir?: string): GlobalPrefs
 export function writeGlobalPrefs(
-  patch: Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca'; lastTailOpenMode: 'system' | 'orca'; disabledAgents: string[] }>,
-  homeDir?: string
-): {
-  tailCardOpenMode: 'last' | 'system' | 'orca'
-  lastTailOpenMode: 'system' | 'orca'
-  disabledAgents: string[]
-}
+  patch: Partial<GlobalPrefs>,
+  homeDir?: string,
+  transaction?: FileTransaction
+): GlobalPrefs
 export function resolveTailEffectiveMode(prefs?: {
   tailCardOpenMode?: string
   lastTailOpenMode?: string
@@ -38,6 +42,9 @@ export function setChatIntegrationEnabled(opts: {
   pluginRoot: string
   enable: boolean
   homeDir?: string
+  transaction?: FileTransaction
+  availableAgentIds?: string[] | null
+  agentIds?: string[]
 }): {
   hooksPath: string
   rulePath: string
@@ -51,6 +58,9 @@ export function setAgentIntegrationEnabled(opts: {
   agentId: string
   enable: boolean
   homeDir?: string
+  transaction?: FileTransaction
+  availableAgentIds?: string[] | null
+  agentIds?: string[]
 }): {
   hooksPath: string
   rulePath: string

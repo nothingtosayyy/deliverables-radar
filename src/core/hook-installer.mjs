@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { FileTransaction, requireObject } from './file-transaction.mjs'
 import {
   KNOWN_INTEGRATION_AGENTS,
   applyAdditionalAgentIntegrations,
@@ -139,9 +140,13 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
  * @param {string} [homeDir]
  * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }}
  */
-export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
-  const current = readGlobalPrefs(homeDir)
+export function writeGlobalPrefs(patch, homeDir = os.homedir(), transaction) {
+  const tx = transaction || new FileTransaction()
+  const file = getGlobalPrefsPath(homeDir)
+  const raw = tx.exists(file) ? requireObject(JSON.parse(tx.read(file)), file) : {}
+  const current = { ...readGlobalPrefs(homeDir), ...raw }
   const next = {
+    ...raw,
     tailCardOpenMode:
       patch?.tailCardOpenMode === 'system' || patch?.tailCardOpenMode === 'orca' || patch?.tailCardOpenMode === 'last'
         ? patch.tailCardOpenMode
@@ -166,13 +171,8 @@ export function writeGlobalPrefs(patch, homeDir = os.homedir()) {
         ? normalizeChatCardMaxItems(patch.chatCardMaxItems)
         : current.chatCardMaxItems
   }
-  try {
-    const dir = getDeliverablesIndexDir(homeDir)
-    fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(getGlobalPrefsPath(homeDir), `${JSON.stringify(next, null, 2)}\n`, 'utf8')
-  } catch {
-    // ignore disk preference write failures
-  }
+  tx.write(file, `${JSON.stringify(next, null, 2)}\n`)
+  if (!transaction) tx.commit()
   return next
 }
 
@@ -235,8 +235,8 @@ export function getIntegrationStatus(homeDir = os.homedir(), availableAgentIds =
 
   const extra = getAdditionalAgentIntegrationStatus('', homeDir)
   const installedAgents = []
-  if (agyHookInstalled || ruleInstalled) installedAgents.push('antigravity')
-  if (qoderHookInstalled || qoderMcpInstalled) installedAgents.push('qoder')
+  if (agyHookInstalled && ruleInstalled) installedAgents.push('antigravity')
+  if (qoderHookInstalled && settingsMcpInstalled && mcpFileInstalled) installedAgents.push('qoder')
   for (const id of extra.installedAgents) installedAgents.push(id)
   const presentAgents = []
   if (isAntigravityConfigPresent(homeDir)) presentAgents.push('antigravity')
@@ -263,31 +263,27 @@ export function getIntegrationStatus(homeDir = os.homedir(), availableAgentIds =
 }
 
 function updateQoderStopHook(homeDir, opts) {
+  const tx = opts.transaction
   const qoderDir = getQoderConfigDir(homeDir)
   const settingsPath = path.join(qoderDir, 'settings.json')
   const enable = Boolean(opts.enable)
 
-  if (!enable && !fs.existsSync(settingsPath)) return
+  if (!enable && !tx.exists(settingsPath)) return
 
   let settingsObj = {}
-  let existed = false
-  if (fs.existsSync(settingsPath)) {
-    existed = true
-    const raw = fs.readFileSync(settingsPath, 'utf8')
+  if (tx.exists(settingsPath)) {
+    const raw = tx.read(settingsPath)
     try {
       settingsObj = raw.trim() ? JSON.parse(raw) : {}
     } catch {
       throw new Error('Existing ~/.qoder/settings.json is invalid JSON; aborting safe merge.')
     }
-  } else {
-    fs.mkdirSync(qoderDir, { recursive: true })
-    existed = false
   }
-  if (!settingsObj || typeof settingsObj !== 'object' || Array.isArray(settingsObj)) settingsObj = {}
-  if (!settingsObj.hooks || typeof settingsObj.hooks !== 'object' || Array.isArray(settingsObj.hooks)) {
-    settingsObj.hooks = {}
-  }
-  const stopList = Array.isArray(settingsObj.hooks.Stop) ? settingsObj.hooks.Stop : []
+  requireObject(settingsObj, settingsPath)
+  if (settingsObj.hooks === undefined) settingsObj.hooks = {}
+  else requireObject(settingsObj.hooks, 'hooks')
+  if (settingsObj.hooks.Stop !== undefined && !Array.isArray(settingsObj.hooks.Stop)) throw new Error('hooks.Stop must be an array')
+  const stopList = settingsObj.hooks.Stop || []
 
   const stripped = stopList
     .map((group) => {
@@ -308,9 +304,8 @@ function updateQoderStopHook(homeDir, opts) {
   if (stripped.length > 0) settingsObj.hooks.Stop = stripped
   else delete settingsObj.hooks.Stop
 
-  if (!settingsObj.mcpServers || typeof settingsObj.mcpServers !== 'object' || Array.isArray(settingsObj.mcpServers)) {
-    settingsObj.mcpServers = {}
-  }
+  if (settingsObj.mcpServers === undefined) settingsObj.mcpServers = {}
+  else requireObject(settingsObj.mcpServers, 'mcpServers')
   if (enable) {
     const { bin } = nodeCommandSpec()
     settingsObj.mcpServers[HOOK_KEY] = {
@@ -321,35 +316,29 @@ function updateQoderStopHook(homeDir, opts) {
     delete settingsObj.mcpServers[HOOK_KEY]
   }
 
-  if (existed) {
-    fs.writeFileSync(`${settingsPath}.bak-deliverables`, fs.readFileSync(settingsPath, 'utf8'), 'utf8')
-  }
-  fs.writeFileSync(settingsPath, `${JSON.stringify(settingsObj, null, 2)}\n`, 'utf8')
+  tx.write(settingsPath, `${JSON.stringify(settingsObj, null, 2)}\n`)
 }
 
 function updateQoderMcpServer(homeDir, opts) {
+  const tx = opts.transaction
   const qoderDir = getQoderConfigDir(homeDir)
   const mcpPath = path.join(qoderDir, 'mcp.json')
   const enable = Boolean(opts.enable)
 
-  if (!enable && !fs.existsSync(mcpPath)) return
+  if (!enable && !tx.exists(mcpPath)) return
 
   let mcpObj = {}
-  if (fs.existsSync(mcpPath)) {
-    const raw = fs.readFileSync(mcpPath, 'utf8')
+  if (tx.exists(mcpPath)) {
+    const raw = tx.read(mcpPath)
     try {
       mcpObj = raw.trim() ? JSON.parse(raw) : {}
     } catch {
       throw new Error('Existing ~/.qoder/mcp.json is invalid JSON; aborting safe merge.')
     }
-    fs.writeFileSync(`${mcpPath}.bak-deliverables`, raw, 'utf8')
-  } else {
-    fs.mkdirSync(qoderDir, { recursive: true })
   }
-  if (!mcpObj || typeof mcpObj !== 'object' || Array.isArray(mcpObj)) mcpObj = {}
-  if (!mcpObj.mcpServers || typeof mcpObj.mcpServers !== 'object' || Array.isArray(mcpObj.mcpServers)) {
-    mcpObj.mcpServers = {}
-  }
+  requireObject(mcpObj, mcpPath)
+  if (mcpObj.mcpServers === undefined) mcpObj.mcpServers = {}
+  else requireObject(mcpObj.mcpServers, 'mcpServers')
 
   if (enable) {
     const { bin } = nodeCommandSpec()
@@ -360,7 +349,7 @@ function updateQoderMcpServer(homeDir, opts) {
   } else {
     delete mcpObj.mcpServers[HOOK_KEY]
   }
-  fs.writeFileSync(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`, 'utf8')
+  tx.write(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`)
 }
 
 /**
@@ -370,21 +359,28 @@ function updateQoderMcpServer(homeDir, opts) {
  * @param {{ pluginRoot: string, enable: boolean, homeDir?: string }} opts
  */
 export function setChatIntegrationEnabled(opts) {
+  const transaction = opts.transaction || new FileTransaction()
+  const ownTransaction = !opts.transaction
+  opts = { ...opts, transaction }
   const homeDir = opts.homeDir || os.homedir()
 
-  if (isAntigravityConfigPresent(homeDir)) {
+  const selected = opts.agentIds || KNOWN_INTEGRATION_AGENTS
+  if (selected.includes('antigravity') && isAntigravityConfigPresent(homeDir)) {
     updateAntigravityIntegration(opts, homeDir)
   }
-  if (isQoderConfigPresent(homeDir)) {
+  if (selected.includes('qoder') && isQoderConfigPresent(homeDir)) {
     updateQoderStopHook(homeDir, opts)
     updateQoderMcpServer(homeDir, opts)
   }
   applyAdditionalAgentIntegrations({
     pluginRoot: opts.pluginRoot,
     enable: Boolean(opts.enable),
-    homeDir
+    homeDir,
+    transaction,
+    agentIds: opts.agentIds
   })
 
+  if (ownTransaction) transaction.commit()
   return getIntegrationStatus(homeDir)
 }
 
@@ -393,8 +389,14 @@ export function setChatIntegrationEnabled(opts) {
  * @param {{ pluginRoot: string, agentId: string, enable: boolean, homeDir?: string }} opts
  */
 export function setAgentIntegrationEnabled(opts) {
+  const transaction = opts.transaction || new FileTransaction()
+  const ownTransaction = !opts.transaction
+  opts = { ...opts, transaction }
   const homeDir = opts.homeDir || os.homedir()
   const agentId = String(opts.agentId || '')
+  if (opts.enable && Array.isArray(opts.availableAgentIds) && !opts.availableAgentIds.includes(agentId)) {
+    throw new Error(`Agent unavailable in Orca: ${agentId}`)
+  }
   if (agentId === 'antigravity') {
     if (isAntigravityConfigPresent(homeDir)) updateAntigravityIntegration(opts, homeDir)
   } else if (agentId === 'qoder') {
@@ -407,32 +409,33 @@ export function setAgentIntegrationEnabled(opts) {
       pluginRoot: opts.pluginRoot,
       enable: Boolean(opts.enable),
       homeDir,
+      transaction,
       agentIds: [agentId]
     })
   }
+  if (ownTransaction) transaction.commit()
   return getIntegrationStatus(homeDir)
 }
 
 function updateAntigravityIntegration(opts, homeDir) {
+  const tx = opts.transaction
   const cfgDir = getGeminiConfigDir(homeDir)
   const hooksPath = path.join(cfgDir, 'hooks.json')
   const rulesDir = path.join(cfgDir, 'rules')
   const rulePath = path.join(rulesDir, RULE_FILENAME)
 
-  fs.mkdirSync(cfgDir, { recursive: true })
-  fs.mkdirSync(rulesDir, { recursive: true })
-
   let hooksObj = {}
-  if (fs.existsSync(hooksPath)) {
-    const raw = fs.readFileSync(hooksPath, 'utf8')
+  if (tx.exists(hooksPath)) {
+    const raw = tx.read(hooksPath)
     try {
       hooksObj = raw.trim() ? JSON.parse(raw) : {}
     } catch {
       throw new Error('Existing ~/.gemini/config/hooks.json is invalid JSON; aborting safe merge.')
     }
-    fs.writeFileSync(`${hooksPath}.bak-deliverables`, raw, 'utf8')
+
   }
 
+  requireObject(hooksObj, hooksPath)
   if (opts.enable) {
     const hookScript = path.join(opts.pluginRoot, 'src', 'entries', 'hook-bridge.mjs')
     const isNodeBinary = path.basename(process.execPath).toLowerCase().startsWith('node')
@@ -442,7 +445,7 @@ function updateAntigravityIntegration(opts, homeDir) {
       PreInvocation: [{ type: 'command', command: cmd, timeout: 5 }],
       PostInvocation: [{ type: 'command', command: cmd, timeout: 8 }]
     }
-    fs.writeFileSync(hooksPath, `${JSON.stringify(hooksObj, null, 2)}\n`, 'utf8')
+    tx.write(hooksPath, `${JSON.stringify(hooksObj, null, 2)}\n`)
 
     const ruleContent = [
       '---',
@@ -455,14 +458,14 @@ function updateAntigravityIntegration(opts, homeDir) {
       '2. If the tool returns a `::orca-visual{...}` line, include that exact line at the very bottom of your final reply (outside code blocks) so the user gets clickable deliverable cards without intermediate process scripts.',
       '3. Never spawn subagents just to summarize deliverables.'
     ].join('\n')
-    fs.writeFileSync(rulePath, `${ruleContent}\n`, 'utf8')
+    tx.write(rulePath, `${ruleContent}\n`)
   } else {
     if (hooksObj && typeof hooksObj === 'object' && HOOK_KEY in hooksObj) {
       delete hooksObj[HOOK_KEY]
-      fs.writeFileSync(hooksPath, `${JSON.stringify(hooksObj, null, 2)}\n`, 'utf8')
+      tx.write(hooksPath, `${JSON.stringify(hooksObj, null, 2)}\n`)
     }
-    if (fs.existsSync(rulePath)) {
-      fs.unlinkSync(rulePath)
+    if (tx.exists(rulePath)) {
+      tx.remove(rulePath)
     }
   }
 }
