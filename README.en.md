@@ -4,7 +4,7 @@
 
 ![Deliverables Radar: turn-grouped primary deliverables in the Orca sidebar and inline chat cards with process-script filtering](./assets/readme/hero.svg)
 
-[![version 0.1.52](https://img.shields.io/badge/version-0.1.52-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 77 passed](https://img.shields.io/badge/tests-77%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.53](https://img.shields.io/badge/version-0.1.53-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 82 passed](https://img.shields.io/badge/tests-82%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar is an Orca plugin** that extracts the real deliverables produced in each conversation turn—documents, spreadsheets, code artifacts, and interactive web previews—into the right-hand **Deliverables** sidebar and compact inline chat cards (`::orca-visual`), while folding helper scripts, draft templates, and temporary files out of the way.
 
@@ -61,9 +61,9 @@ Orca agents run in two distinct modes: **Chat mode** (sidebar tracking + end-of-
 
 ![Workflow: session discovery -> turn grouping -> sidebar and chat cards](./assets/readme/workflow.svg)
 
-1. **Discover Sessions**: Locates native transcripts per agent (Claude JSONL, Codex rollout/zstd, OpenCode SQLite, Pi JSONL, Copilot event streams, Qoder JSONL, etc.) while skipping synthetic hook turns and sidechain subagent logs.
-2. **Group by Turn**: Attributes tool writes, command outputs, and files created within each turn window to the matching turn.
-3. **Classify & Rank**: Ranks primary deliverables by prompt intent (`doc_report`, `diagram_visual`, `spreadsheet_data`, `code_script`, `general`) while filtering helper scripts.
+1. **Discover Sessions**: Locates native transcripts per agent (Claude JSONL, Codex rollout/zstd, OpenCode v1/v2 SQLite, Pi JSONL, Copilot event streams, Qoder JSONL, etc.) while skipping synthetic hook turns and sidechain subagent logs.
+2. **Group by Turn**: Attributes tool writes, command outputs (including valid deliverables created outside Bot workspace dirs), and files created within each turn window to the matching turn.
+3. **Classify & Rank**: Ranks primary deliverables by prompt intent (`doc_report`, `diagram_visual`, `spreadsheet_data`, `code_script`, `general`) while filtering helper scripts and Bot internal config/journal files (`bot.json`, `memory/journal/**`).
 4. **Dual Presentation**: Pushes snapshots to the Orca Deliverables sidebar and status bar, while the hook bridge or `deliverables_summarize` MCP tool emits inline `::orca-visual` cards.
 
 ## Installation & Usage
@@ -107,7 +107,7 @@ Enabling an agent only writes `deliverables-radar` keys (creating `*.bak-deliver
 
 | Agent | Modified Config Files |
 | --- | --- |
-| Antigravity (requires `~/.gemini/config`, `~/.gemini/antigravity`, or `~/.gemini/antigravity-cli`) | `~/.gemini/config/hooks.json` (`PreInvocation`/`PostInvocation`), `~/.gemini/config/rules/deliverables-radar.md` |
+| Antigravity (requires `~/.gemini/config`, `~/.gemini/antigravity`, or `~/.gemini/antigravity-cli`) | `~/.gemini/config/hooks.json` (`PreInvocation`/`PostInvocation`), `~/.gemini/config/mcp_config.json` (`mcpServers`), `~/.gemini/config/rules/deliverables-radar.md` |
 | Qoder CLI (requires `~/.qoder`) | `~/.qoder/settings.json` (`hooks.Stop` + `mcpServers`), `~/.qoder/mcp.json` |
 | Qoder CN (requires `qoderclicn` CLI on PATH or `~/.qoder-cn/bin` / `~/.qoder-cn/entry`) | `~/.qoder-cn/settings.json` (`hooks.Stop` + `mcpServers`), `~/.qoder-cn/mcp.json` |
 | Claude Code (requires `~/.claude` or `~/.claude.json`) | `~/.claude/settings.json` (`hooks.Stop`), `~/.claude.json` (`mcpServers`), `~/.claude/CLAUDE.md` (marked block) |

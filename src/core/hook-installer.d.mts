@@ -31,6 +31,8 @@ export function getIntegrationStatus(
   rulePath: string
   hookInstalled: boolean
   ruleInstalled: boolean
+  agyHookInstalled?: boolean
+  agyMcpInstalled?: boolean
   qoderSettingsPath?: string
   qoderMcpPath?: string
   qoderHookInstalled?: boolean
@@ -38,6 +40,10 @@ export function getIntegrationStatus(
   installedAgents?: string[]
   presentAgents?: string[]
 }
+export function ensureAntigravityMcpSynced(
+  pluginRoot: string,
+  homeDir?: string
+): { synced: boolean; reason?: string; mcpPath?: string }
 export function setChatIntegrationEnabled(opts: {
   pluginRoot: string
   enable: boolean

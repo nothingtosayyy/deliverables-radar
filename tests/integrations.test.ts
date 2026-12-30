@@ -5,7 +5,7 @@ import { assert, test } from 'orca/testing'
 import { AGENT_CATALOG } from '../src/core/agents/catalog.mjs'
 import { FileTransaction } from '../src/core/file-transaction.mjs'
 import { ADDITIONAL_AGENT_IDS, CORE_INTEGRATION_IDS, KNOWN_INTEGRATION_AGENTS } from '../src/core/agents/integrations.mjs'
-import { getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
+import { ensureAntigravityMcpSynced, getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
 
 function withConfigHome(check) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-config-safety-'))
@@ -360,5 +360,56 @@ test('integration catalog, panel UI, and Orca 28-agent lists stay aligned', () =
   const panelSource = fs.readFileSync(panelPath, 'utf8')
   for (const id of KNOWN_INTEGRATION_AGENTS) {
     assert.equal(panelSource.includes(`id: '${id}'`), true, `panel-ui.ts missing integration ${id}`)
+  }
+})
+
+test('Antigravity integration merges mcp_config.json with backup and syncs legacy installs', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-agy-mcp-'))
+  try {
+    const cfgDir = path.join(home, '.gemini', 'config')
+    fs.mkdirSync(cfgDir, { recursive: true })
+    const mcpPath = path.join(cfgDir, 'mcp_config.json')
+    fs.writeFileSync(
+      mcpPath,
+      JSON.stringify({ mcpServers: { 'context-mode': { command: 'node', args: ['ctx.js'], disabled: false } } }, null, 2),
+      'utf8'
+    )
+
+    const on = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'antigravity', enable: true, homeDir: home })
+    assert.equal(on.installedAgents?.includes('antigravity'), true)
+    assert.equal(on.agyMcpInstalled, true)
+    assert.equal(fs.existsSync(`${mcpPath}.bak-deliverables`), true)
+    const enabledCfg = JSON.parse(fs.readFileSync(mcpPath, 'utf8'))
+    assert.ok(enabledCfg.mcpServers['context-mode'])
+    assert.equal(enabledCfg.mcpServers['deliverables-radar'].disabled, false)
+    assert.equal(enabledCfg.mcpServers['deliverables-radar'].args[0].endsWith('mcp-server.mjs'), true)
+
+    const off = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'antigravity', enable: false, homeDir: home })
+    assert.equal(off.installedAgents?.includes('antigravity') || false, false)
+    assert.equal(off.agyMcpInstalled, false)
+    const disabledCfg = JSON.parse(fs.readFileSync(mcpPath, 'utf8'))
+    assert.ok(disabledCfg.mcpServers['context-mode'])
+    assert.equal(disabledCfg.mcpServers['deliverables-radar'], undefined)
+
+    // Legacy install (hooks + rules without mcp_config entry) is incomplete until synced
+    fs.writeFileSync(
+      path.join(cfgDir, 'hooks.json'),
+      JSON.stringify({ 'deliverables-radar': { PreInvocation: [], PostInvocation: [] } }),
+      'utf8'
+    )
+    fs.mkdirSync(path.join(cfgDir, 'rules'), { recursive: true })
+    fs.writeFileSync(path.join(cfgDir, 'rules', 'deliverables-radar.md'), '# rule', 'utf8')
+    const legacy = getIntegrationStatus(home)
+    assert.equal(legacy.agyHookInstalled, true)
+    assert.equal(legacy.ruleInstalled, true)
+    assert.equal(legacy.agyMcpInstalled, false)
+    assert.equal(legacy.installedAgents?.includes('antigravity') || false, false)
+
+    const synced = ensureAntigravityMcpSynced(home, home)
+    assert.equal(synced.synced, true)
+    assert.equal(ensureAntigravityMcpSynced(home, home).synced, false)
+    assert.equal(getIntegrationStatus(home).installedAgents?.includes('antigravity'), true)
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
   }
 })

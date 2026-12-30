@@ -6,6 +6,7 @@ import { assert, test } from 'orca/testing'
 import { collectDeliverableTurnGroups } from '../src/core/collector.mjs'
 import { AGENT_CATALOG } from '../src/core/agents/catalog.mjs'
 import { discoverAgentTranscripts } from '../src/core/agents/locator.mjs'
+import { discoverOpencodeCandidates } from '../src/core/agents/opencode.mjs'
 
 test('catalog covers every Orca-supported agent id', () => {
   const expected = [
@@ -228,6 +229,84 @@ test('discovers and parses OpenCode SQLite sessions', () => {
     assert.equal(grouped.conversationId, 'ses_test')
     assert.equal(grouped.groups.length, 1)
     assert.equal(grouped.groups[0].candidates.some((c) => c.name === '方案.html'), true)
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true })
+  }
+})
+
+test('discovers and parses OpenCode v2 SQLite sessions (session_v2)', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-opencode-v2-home-'))
+  try {
+    const ws = path.join(fakeHome, 'ws')
+    const dbDir = path.join(fakeHome, '.local', 'share', 'opencode')
+    fs.mkdirSync(ws, { recursive: true })
+    fs.mkdirSync(dbDir, { recursive: true })
+    const doc = path.join(ws, '算力汇报.docx')
+    fs.writeFileSync(doc, 'docx')
+    const dbPath = path.join(dbDir, 'opencode.db')
+    const require = createRequire(import.meta.url)
+    const { DatabaseSync } = require('node:sqlite')
+    const db = new DatabaseSync(dbPath)
+    db.exec(`
+      CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, title TEXT, time_created INTEGER, time_updated INTEGER, idle_outcome TEXT);
+      CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);
+      CREATE TABLE session_part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, call_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
+    `)
+    db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?)').run('ses_v2_1', ws, 'Bot Chat', 1000, Date.now(), 'completed')
+    db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'msg_u1',
+      'ses_v2_1',
+      'user',
+      1,
+      1000,
+      1000,
+      JSON.stringify({ text: '生成算力汇报 docx', time: { created: 1000 } })
+    )
+    db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'msg_a1',
+      'ses_v2_1',
+      'assistant',
+      2,
+      2000,
+      2200,
+      JSON.stringify({ finish: 'stop', time: { created: 2000, completed: 2200 } })
+    )
+    db.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'part_1',
+      'msg_a1',
+      'ses_v2_1',
+      1,
+      'tool',
+      'call_1',
+      2050,
+      2100,
+      JSON.stringify({
+        type: 'tool',
+        name: 'write',
+        state: { status: 'completed', input: { filePath: doc } }
+      })
+    )
+    db.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'part_2',
+      'msg_a1',
+      'ses_v2_1',
+      2,
+      'text',
+      null,
+      2150,
+      2200,
+      JSON.stringify({ type: 'text', text: '已完成 算力汇报.docx' })
+    )
+    db.close()
+
+    const found = discoverOpencodeCandidates({ home: fakeHome })
+    assert.equal(found.some((c) => c.agentId === 'opencode2' && c.conversationId === 'ses_v2_1'), true)
+
+    const grouped = collectDeliverableTurnGroups({ workspacePath: ws, home: fakeHome, onlyCompletedTurns: true })
+    assert.equal(grouped.conversationId, 'ses_v2_1')
+    assert.equal(grouped.groups.length, 1)
+    assert.equal(grouped.groups[0].userPrompt, '生成算力汇报 docx')
+    assert.equal(grouped.groups[0].candidates.some((c) => c.name === '算力汇报.docx'), true)
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true })
   }

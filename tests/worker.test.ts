@@ -736,3 +736,75 @@ test('deliverables.ignoreFile with absPath ignores only that file and unignoreFi
     fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })
+
+test('agent.status.changed refreshes Bot workspace when matching via workspaceListId and hides Bot internal files', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-bot-worker-'))
+  const botWs = path.join(tmpRoot, '.orca', 'bots', 'bot-1')
+  const fakeHome = path.join(tmpRoot, 'home')
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  const prevAppData = process.env.APPDATA
+  try {
+    fs.mkdirSync(path.join(botWs, 'memory', 'journal'), { recursive: true })
+    fs.mkdirSync(fakeHome, { recursive: true })
+    fs.writeFileSync(path.join(botWs, 'bot.json'), '{"name":"bot-1"}')
+    fs.writeFileSync(path.join(botWs, 'AGENTS.md'), '# bot rules')
+    fs.writeFileSync(path.join(botWs, 'MEMORY.md'), '# bot memory')
+    fs.writeFileSync(path.join(botWs, 'memory', 'journal', '2026-12.md'), '# journal')
+
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+    process.env.APPDATA = path.join(fakeHome, 'AppData', 'Roaming')
+
+    const host = mockHost({
+      settings: { scanAgySessions: false, filterProcessDeliverables: true },
+      results: {
+        'workspace.readContext': { workspaceId: 'ws-bot', branch: 'main', displayName: 'Bot', terminals: [] },
+        'workspace.list': {
+          workspaces: [{ id: 'ws-bot', kind: 'folder', name: 'Bot', path: botWs, branch: 'main', hostId: 'local' }],
+          truncated: false
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    const initial = await worker.request('deliverables.scan', { theme: 'dark', forceRefresh: true })
+    assert.equal(initial.deliverables.length, 0)
+    assert.equal(initial.historyDeliverables.some((d) => d.name === 'bot.json'), false)
+    assert.equal(initial.historyDeliverables.some((d) => d.name === '2026-12.md'), false)
+    assert.equal(initial.others.some((d) => d.name === 'bot.json'), false)
+    assert.equal(initial.others.some((d) => d.name === '2026-12.md'), false)
+
+    const postsBefore = worker.posts.length
+    const outReport = path.join(botWs, '交付报告.docx')
+    fs.writeFileSync(outReport, 'docx-v1')
+    await worker.emit('agent.status.changed', {
+      workspaceId: null,
+      workspaceListId: 'ws-bot',
+      paneKey: 'bot-pane',
+      state: 'working',
+      receivedAt: Date.now()
+    })
+    await worker.emit('agent.status.changed', {
+      workspaceId: null,
+      workspaceListId: 'ws-bot',
+      paneKey: 'bot-pane',
+      state: 'done',
+      receivedAt: Date.now()
+    })
+    assert.equal(worker.posts.length > postsBefore, true)
+    const lastPost = worker.posts[worker.posts.length - 1]
+    assert.equal(lastPost.event, 'deliverables.updated')
+    const last = lastPost.payload as { historyDeliverables: Array<{ name: string }> }
+    assert.equal(last.historyDeliverables.some((d) => d.name === '交付报告.docx'), true)
+    assert.equal(last.historyDeliverables.some((d) => d.name === 'MEMORY.md'), false)
+    await worker.deactivate()
+  } finally {
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    if (prevAppData === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevAppData
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+})

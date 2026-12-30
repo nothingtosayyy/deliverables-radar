@@ -4,7 +4,7 @@
 
 ![Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片](./assets/readme/hero.svg)
 
-[![version 0.1.52](https://img.shields.io/badge/version-0.1.52-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 77 passed](https://img.shields.io/badge/tests-77%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.53](https://img.shields.io/badge/version-0.1.53-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 82 passed](https://img.shields.io/badge/tests-82%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、代码与可视化成果整理出来，收进右侧「交付物」面板，并在支持 Orca Chat 模式的对话末尾生成可点击的交付物卡片。过程脚本、构建模板与临时文件默认折叠，不再淹没真正的成果。
 
@@ -61,9 +61,9 @@ Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧�
 
 ![工作流程：会话来源 → 真实轮次分组 → 右侧栏与聊天卡片](./assets/readme/workflow.svg)
 
-1. **发现会话**：按 Agent 目录查找本地 transcript（含 Claude JSONL、Codex rollout/zstd、OpenCode SQLite、Pi JSONL、Copilot 事件流、Qoder JSONL 等），并过滤 hook 注入的合成消息与 sidechain 子代理消息。
-2. **按轮次分组**：把工具写入、命令产出和轮次时间窗内生成的文件归属到对应轮次，取最近一个真正产出主交付物的轮次作为当前 / 最近轮次，其余进入历史交付物。
-3. **分类与排序**：按意图（报告 / 表格 / 视觉 / 代码）和相关性排序主交付物，过滤过程噪声。
+1. **发现会话**：按 Agent 目录查找本地 transcript（含 Claude JSONL、Codex rollout/zstd、OpenCode v1/v2 SQLite、Pi JSONL、Copilot 事件流、Qoder JSONL 等），并过滤 hook 注入的合成消息与 sidechain 子代理消息。
+2. **按轮次分组**：把工具写入、命令产出（含 Bot 工作区跨目录生成的合法交付物）和轮次时间窗内生成的文件归属到对应轮次，取最近一个真正产出主交付物的轮次作为当前 / 最近轮次，其余进入历史交付物。
+3. **分类与排序**：按意图（报告 / 表格 / 视觉 / 代码）和相关性排序主交付物，过滤过程噪声与 Bot 内部记忆/配置文件（如 `bot.json`、`memory/journal/**`）。
 4. **双端呈现**：通过 worker 推送到右侧栏面板与状态栏；Hook 或 MCP 工具 `deliverables_summarize` 在支持 Chat 模式的回复末尾生成 `::orca-visual` 卡片。
 
 ## 安装与使用
@@ -117,7 +117,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 | Agent | 被修改的配置文件 |
 | --- | --- |
-| Antigravity（需已存在 `~/.gemini/config`、`~/.gemini/antigravity` 或 `~/.gemini/antigravity-cli`） | `~/.gemini/config/hooks.json`（PreInvocation/PostInvocation）、`~/.gemini/config/rules/deliverables-radar.md` |
+| Antigravity（需已存在 `~/.gemini/config`、`~/.gemini/antigravity` 或 `~/.gemini/antigravity-cli`） | `~/.gemini/config/hooks.json`（PreInvocation/PostInvocation）、`~/.gemini/config/mcp_config.json`（`mcpServers`）、`~/.gemini/config/rules/deliverables-radar.md` |
 | Qoder CLI（需已存在 `~/.qoder`） | `~/.qoder/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder/mcp.json` |
 | Qoder CN（需已安装 `qoderclicn` CLI，位于 `~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH；仅存在 `~/.qoder-cn` 数据目录不算可用） | `~/.qoder-cn/settings.json`（`hooks.Stop` + `mcpServers`）、`~/.qoder-cn/mcp.json` |
 | Claude Code（需已存在 `~/.claude` 或 `~/.claude.json`） | `~/.claude/settings.json`（`hooks.Stop`）、`~/.claude.json`（`mcpServers`）、`~/.claude/CLAUDE.md`（标记块） |

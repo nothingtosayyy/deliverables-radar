@@ -6,6 +6,7 @@ import { assert, test } from 'orca/testing'
 import { classifyAndRankDeliverables, detectIntent, formatBytes } from '../src/core/classifier.mjs'
 import {
   extractCleanUserPrompt,
+  extractFileTokensFromText,
   collectCandidateFiles,
   collectDeliverableTurnGroups,
   findMatchingTranscript,
@@ -830,6 +831,124 @@ test('ignores synthetic Deliverables Radar hook turns when grouping turns', () =
     assert.equal(grouped.groups.length, 1)
     assert.equal(grouped.groups[0].userPrompt, '正常对话')
     assert.equal(grouped.groups[0].candidates.some((c) => c.name.includes('deliverables-abc')), false)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('extractFileTokensFromText decodes file:/// URLs without breaking drive prefixes', () => {
+  const tokens = extractFileTokensFromText(
+    '已生成 [算力汇报（2）.docx](file:///C:/Users/alice/Desktop/%E7%AE%97%E5%8A%9B%E5%BA%95%E5%BA%A7/report%20(final)%20%282%29.docx) 与 [notes](file:///tmp/out%20(1).md)。'
+  )
+  assert.equal(tokens.includes('C:/Users/alice/Desktop/算力底座/report (final) (2).docx'), true)
+  assert.equal(tokens.includes('/tmp/out (1).md'), true)
+  assert.equal(tokens.some((t) => t.startsWith('e:///')), false)
+})
+
+test('collectCandidateFiles bounds completed turns when onlyCompletedTurns is false and isolates Bot internals', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-bot-fix-'))
+  try {
+    const botWs = path.join(root, '.orca', 'bots', 'bot-5')
+    const extDir = path.join(root, 'Desktop', '算力底座')
+    const scriptsDir = path.join(botWs, 'skills', 'demo')
+    const journalDir = path.join(botWs, 'memory', 'journal')
+    fs.mkdirSync(botWs, { recursive: true })
+    fs.mkdirSync(extDir, { recursive: true })
+    fs.mkdirSync(scriptsDir, { recursive: true })
+    fs.mkdirSync(journalDir, { recursive: true })
+
+    fs.writeFileSync(path.join(botWs, 'bot.json'), '{"name":"bot-5"}')
+    fs.writeFileSync(path.join(botWs, 'AGENTS.md'), '# agents')
+    fs.writeFileSync(path.join(botWs, 'MEMORY.md'), '# memory')
+    fs.writeFileSync(path.join(botWs, 'SOUL.md'), '# soul')
+    fs.writeFileSync(path.join(scriptsDir, 'SKILL.md'), '# skill')
+    const journalFile = path.join(journalDir, '2026-12.md')
+    fs.writeFileSync(journalFile, '# journal update')
+    const laterFile = path.join(botWs, 'later-output.docx')
+    fs.writeFileSync(laterFile, 'later')
+    const extDoc = path.join(extDir, '算力底座报告 (final).docx')
+    fs.writeFileSync(extDoc, 'docx-content')
+
+    const tStart = new Date('2026-12-30T01:00:00.000Z').getTime()
+    const tDone = new Date('2026-12-30T01:01:00.000Z').getTime()
+    const tLater = tDone + 3600_000
+    fs.utimesSync(journalFile, new Date(tDone), new Date(tDone))
+    fs.utimesSync(extDoc, new Date(tDone), new Date(tDone))
+    fs.utimesSync(laterFile, new Date(tLater), new Date(tLater))
+
+    const sessionFile = path.join(root, 'bot-session.jsonl')
+    const extUrl = `file:///${extDir.replace(/\\/g, '/')}/${encodeURIComponent('算力底座报告 (final).docx')}`
+    fs.writeFileSync(
+      sessionFile,
+      [
+        { type: 'USER_INPUT', content: '生成算力底座报告', created_at: new Date(tStart).toISOString() },
+        {
+          type: 'PLANNER_RESPONSE',
+          content: '',
+          tool_calls: [{ name: 'run_command', args: { CommandLine: `python gen.py "${extDoc}"` } }],
+          status: 'RUNNING',
+          created_at: new Date(tStart + 5000).toISOString()
+        },
+        {
+          type: 'PLANNER_RESPONSE',
+          content: `已完成 [算力底座报告](${extUrl})`,
+          status: 'DONE',
+          created_at: new Date(tDone).toISOString()
+        }
+      ]
+        .map((r) => JSON.stringify(r))
+        .join('\n'),
+      'utf8'
+    )
+
+    const collected = collectCandidateFiles({
+      workspacePath: botWs,
+      transcriptPath: sessionFile,
+      onlyCompletedTurns: false
+    })
+    assert.equal(collected.candidates.some((c) => c.absPath === laterFile), false)
+    assert.equal(collected.candidates.some((c) => c.absPath === extDoc), true)
+
+    const ranked = classifyAndRankDeliverables(
+      [
+        ...collected.candidates,
+        {
+          absPath: path.join(botWs, 'bot.json'),
+          relPath: 'bot.json',
+          name: 'bot.json',
+          ext: '.json',
+          sizeBytes: 16,
+          mtimeMs: tDone,
+          fromWorkspaceFallback: true
+        },
+        {
+          absPath: journalFile,
+          relPath: 'memory/journal/2026-12.md',
+          name: '2026-12.md',
+          ext: '.md',
+          sizeBytes: 16,
+          mtimeMs: tDone,
+          fromToolWrite: true
+        },
+        {
+          absPath: path.join(botWs, 'MEMORY.md'),
+          relPath: 'MEMORY.md',
+          name: 'MEMORY.md',
+          ext: '.md',
+          sizeBytes: 8,
+          mtimeMs: tDone,
+          fromToolWrite: true
+        }
+      ],
+      { userPrompt: '生成算力底座报告' }
+    )
+    assert.deepEqual(
+      ranked.items.filter((d) => d.tier === 'primary').map((d) => d.name),
+      ['算力底座报告 (final).docx']
+    )
+    assert.equal(ranked.suppressed.some((d) => d.name === 'bot.json'), true)
+    assert.equal(ranked.suppressed.some((d) => d.name === '2026-12.md'), true)
+    assert.equal(ranked.items.find((d) => d.name === 'MEMORY.md')?.tier, 'supporting')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

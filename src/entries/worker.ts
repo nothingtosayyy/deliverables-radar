@@ -12,6 +12,7 @@ import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } fr
 import { getActiveSessionInfo, watchActiveSession } from '../core/orca-state.mjs'
 import {
   KNOWN_INTEGRATION_AGENTS,
+  ensureAntigravityMcpSynced,
   getDeliverablesIndexDir,
   getIntegrationStatus,
   readGlobalPrefs,
@@ -622,6 +623,34 @@ export default function activate(orca: OrcaWorkerApi): void {
     integrationUpdate = result.then(() => {}, () => {})
     return result
   }
+  let legacyAntigravitySyncDone = false
+  async function ensureLegacyAntigravityMcpOnce(agentEnabled: Record<string, boolean>) {
+    if (legacyAntigravitySyncDone) return
+    if (agentEnabled.antigravity === false) {
+      legacyAntigravitySyncDone = true
+      return
+    }
+    const home = os.homedir()
+    const initial = getIntegrationStatus(home)
+    if (!(initial.agyHookInstalled && initial.ruleInstalled && !initial.agyMcpInstalled)) {
+      legacyAntigravitySyncDone = true
+      return
+    }
+    await withIntegrationUpdate(async () => {
+      if (legacyAntigravitySyncDone) return
+      legacyAntigravitySyncDone = true
+      const available = await getOrcaInstalledAgentIds()
+      if (!available?.includes('antigravity')) return
+      const current = getIntegrationStatus(home, available)
+      if (current.agyHookInstalled && current.ruleInstalled && !current.agyMcpInstalled) {
+        try {
+          ensureAntigravityMcpSynced(getPluginRoot(), home)
+        } catch {
+          // ignore read-only or invalid user JSON during background sync
+        }
+      }
+    })
+  }
   function postSnapshot(snapshot: DeliverablesSnapshot) {
     if (!snapshot.stale && snapshot.generation === scanGeneration) orca.panels.post('deliverables.updated', snapshot)
   }
@@ -732,6 +761,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       filenameClickMode: settings.filenameClickMode
     }
     const target = await resolveWorkspaceTarget(orca, requestedWorkspaceId)
+    await ensureLegacyAntigravityMcpOnce(settings.agentEnabled)
     const integration = await getHostIntegrationStatus(settings.agentEnabled)
 
     if (!target.workspacePath || !fs.existsSync(target.workspacePath)) {
@@ -1320,7 +1350,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.events.on('agent.status.changed', async (ev) => {
     const state = String(ev.state || '').toLowerCase()
-    const wsId = ev.workspaceId || undefined
+    const wsId = ev.workspaceListId || ev.workspaceId || undefined
     if (BUSY_AGENT_STATES.has(state)) {
       if (wsId) busyWorkspaces.add(wsId)
       return
@@ -1328,7 +1358,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (COMPLETED_AGENT_STATES.has(state)) {
       if (wsId) busyWorkspaces.delete(wsId)
       const current = await resolveWorkspaceTarget(orca)
-      if (wsId && wsId !== current.workspaceId) return
+      const eventIds = [ev.workspaceId, ev.workspaceListId].filter((id): id is string => Boolean(id))
+      if (eventIds.length > 0 && current.workspaceId && !eventIds.includes(current.workspaceId)) return
       const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
       postSnapshot(snap)
     }

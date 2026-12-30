@@ -93,6 +93,14 @@ const HELPER_SCRIPT_NAME_RE = /^(build|gen|generate|make|check|verify|validate|c
 const HELPER_SUFFIX_RE = /[_-](build|builder|verify|checker|check|clean|cleanup|helper|tmp|temp|probe|render|export)\.(py|js|mjs|cjs|ts|sh|ps1|bat|cmd)$/i
 const TEMPLATE_HTML_RE = /\.(tpl|template|raw|draft|intermediate)\.(html|htm|md|xml)$/i
 const DOCX_INTERNAL_XML_RE = /(^|[\\/])(\[Content_Types\]\.xml|_rels[\\/]|word[\\/]|docProps[\\/])/i
+const BOT_WORKSPACE_FILE_RE = /(?:^|[\\/])\.orca[\\/]bots[\\/][^\\/]+[\\/](.+)$/i
+const BOT_INTERNAL_NOISE_REL_RE = /^(?:bot\.json|agents\.md|claude\.md|gemini\.md|memory\/journal\/.*|(?:\.agents|\.claude|\.gemini|skills|cron|sessions|logs)\/.*)$/i
+const BOT_PERSONA_REL_RE = /^(?:soul\.md|memory\.md|memory\/[^/]+)$/i
+
+function getBotWorkspaceRelPath(absPath) {
+  const m = absPath ? BOT_WORKSPACE_FILE_RE.exec(absPath) : null
+  return m ? m[1].replace(/\\/g, '/') : ''
+}
 
 const INTENT_RULES = [
   {
@@ -256,6 +264,10 @@ function evaluateProcessNoise(item, intent, promptText) {
   const ext = item.ext.toLowerCase()
   const promptLower = (promptText || '').toLowerCase()
 
+  const botRel = getBotWorkspaceRelPath(item.absPath)
+  if (botRel && BOT_INTERNAL_NOISE_REL_RE.test(botRel) && !promptLower.includes(lowerName)) {
+    return { isProcess: true, reason: 'Bot 内部配置或记忆日志' }
+  }
   if (TEMPLATE_HTML_RE.test(lowerName)) {
     return { isProcess: true, reason: '模板/草稿中间文件' }
   }
@@ -376,6 +388,15 @@ export function classifyAndRankDeliverables(candidates, options = {}) {
   const hasActiveTurnDeliverables = [...unique.values()].some(
     (x) => !x.fromWorkspaceFallback && (x.fromToolWrite || x.mentionedInResponse || x.fromCommand)
   )
+  const hasRealNonBotDeliverable = [...unique.values()].some((x) => {
+    const xExt = (x.ext || path.extname(x.name)).toLowerCase()
+    const xBotRel = getBotWorkspaceRelPath(x.absPath)
+    if (xBotRel && (BOT_INTERNAL_NOISE_REL_RE.test(xBotRel) || BOT_PERSONA_REL_RE.test(xBotRel))) {
+      return false
+    }
+    if (evaluateProcessNoise(x, intent, userPrompt).isProcess) return false
+    return DOC_EXTS.has(xExt) || SHEET_EXTS.has(xExt) || VISUAL_EXTS.has(xExt) || !xBotRel
+  })
   const internalSourceFilesCount = [...unique.values()].filter((x) => {
     const rn = (x.relPath || x.name).replace(/\\/g, '/')
     const ext = (x.ext || path.extname(x.name)).toLowerCase()
@@ -402,6 +423,8 @@ export function classifyAndRankDeliverables(candidates, options = {}) {
     const isUntouchedFallback = Boolean(
       item.fromWorkspaceFallback && !item.fromToolWrite && !item.mentionedInResponse && !item.fromCommand
     )
+    const botRel = getBotWorkspaceRelPath(item.absPath)
+    const isBotPersonaFile = Boolean(botRel && BOT_PERSONA_REL_RE.test(botRel))
     const score = noise.isProcess ? -100 : scoreDeliverable({ ...item, ext }, intent, userPrompt)
 
     /** @type {DeliverableTier} */
@@ -409,6 +432,12 @@ export function classifyAndRankDeliverables(candidates, options = {}) {
     if (noise.isProcess) {
       tier = 'process'
     } else if (isReferenceDir && !item.fromToolWrite && !item.mentionedInResponse) {
+      tier = 'supporting'
+    } else if (
+      isBotPersonaFile &&
+      !isExplicitlyNamed &&
+      (isUntouchedFallback || hasRealNonBotDeliverable || !(item.fromToolWrite && item.mentionedInResponse))
+    ) {
       tier = 'supporting'
     } else if (hasActiveTurnDeliverables && isUntouchedFallback) {
       tier = 'supporting'

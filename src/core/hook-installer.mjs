@@ -209,6 +209,16 @@ export function getIntegrationStatus(homeDir = os.homedir(), availableAgentIds =
   }
 
   const ruleInstalled = fs.existsSync(rulePath)
+  const agyMcpPath = path.join(cfgDir, 'mcp_config.json')
+  let agyMcpInstalled = false
+  if (fs.existsSync(agyMcpPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(agyMcpPath, 'utf8'))
+      agyMcpInstalled = Boolean(parsed && typeof parsed === 'object' && parsed.mcpServers && parsed.mcpServers[HOOK_KEY])
+    } catch {
+      agyMcpInstalled = false
+    }
+  }
 
   const qoderSettingsPath = path.join(getQoderConfigDir(homeDir), 'settings.json')
   const qoderMcpPath = path.join(getQoderConfigDir(homeDir), 'mcp.json')
@@ -235,7 +245,7 @@ export function getIntegrationStatus(homeDir = os.homedir(), availableAgentIds =
 
   const extra = getAdditionalAgentIntegrationStatus('', homeDir)
   const installedAgents = []
-  if (agyHookInstalled && ruleInstalled) installedAgents.push('antigravity')
+  if (agyHookInstalled && ruleInstalled && agyMcpInstalled) installedAgents.push('antigravity')
   if (qoderHookInstalled && settingsMcpInstalled && mcpFileInstalled) installedAgents.push('qoder')
   for (const id of extra.installedAgents) installedAgents.push(id)
   const presentAgents = []
@@ -253,6 +263,8 @@ export function getIntegrationStatus(homeDir = os.homedir(), availableAgentIds =
     rulePath,
     hookInstalled: visibleInstalled.length > 0,
     ruleInstalled,
+    agyHookInstalled,
+    agyMcpInstalled,
     qoderSettingsPath,
     qoderMcpPath,
     qoderHookInstalled,
@@ -417,12 +429,70 @@ export function setAgentIntegrationEnabled(opts) {
   return getIntegrationStatus(homeDir)
 }
 
+function buildAntigravityMcpSpec(pluginRoot) {
+  const isNodeBinary = path.basename(process.execPath).toLowerCase().startsWith('node')
+  const mcpBin = isNodeBinary ? process.execPath : 'node'
+  const mcpScript = path.join(pluginRoot, 'src', 'entries', 'mcp-server.mjs')
+  return { command: mcpBin, args: [mcpScript], disabled: false }
+}
+
+/**
+ * Ensure Antigravity ~/.gemini/config/mcp_config.json includes deliverables-radar when hooks & rules are already installed.
+ * @param {string} pluginRoot
+ * @param {string} [homeDir]
+ * @returns {{ synced: boolean, reason?: string, mcpPath?: string }}
+ */
+export function ensureAntigravityMcpSynced(pluginRoot, homeDir = os.homedir()) {
+  if (!isAntigravityConfigPresent(homeDir)) return { synced: false, reason: 'absent' }
+  const cfgDir = getGeminiConfigDir(homeDir)
+  const hooksPath = path.join(cfgDir, 'hooks.json')
+  const rulePath = path.join(cfgDir, 'rules', RULE_FILENAME)
+  const mcpPath = path.join(cfgDir, 'mcp_config.json')
+  if (!fs.existsSync(hooksPath) || !fs.existsSync(rulePath)) return { synced: false, reason: 'not-installed' }
+  const hooksParsed = readJsonFileSafe(hooksPath)
+  if (!hooksParsed || typeof hooksParsed !== 'object' || !hooksParsed[HOOK_KEY]) {
+    return { synced: false, reason: 'not-installed' }
+  }
+  const expected = buildAntigravityMcpSpec(pluginRoot)
+  const tx = new FileTransaction()
+  let mcpObj = {}
+  if (tx.exists(mcpPath)) {
+    const rawMcp = tx.read(mcpPath)
+    try {
+      mcpObj = rawMcp.trim() ? JSON.parse(rawMcp) : {}
+    } catch {
+      throw new Error('Existing ~/.gemini/config/mcp_config.json is invalid JSON; aborting safe merge.')
+    }
+  }
+  requireObject(mcpObj, mcpPath)
+  if (mcpObj.mcpServers !== undefined) {
+    requireObject(mcpObj.mcpServers, `${mcpPath}#mcpServers`)
+  }
+  const existing = mcpObj.mcpServers?.[HOOK_KEY]
+  if (
+    existing &&
+    typeof existing === 'object' &&
+    existing.command === expected.command &&
+    Array.isArray(existing.args) &&
+    existing.args.length === 1 &&
+    existing.args[0] === expected.args[0] &&
+    existing.disabled === false
+  ) {
+    return { synced: false, reason: 'up-to-date' }
+  }
+  mcpObj.mcpServers = { ...(mcpObj.mcpServers || {}), [HOOK_KEY]: expected }
+  tx.write(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`)
+  tx.commit()
+  return { synced: true, mcpPath }
+}
+
 function updateAntigravityIntegration(opts, homeDir) {
   const tx = opts.transaction
   const cfgDir = getGeminiConfigDir(homeDir)
   const hooksPath = path.join(cfgDir, 'hooks.json')
   const rulesDir = path.join(cfgDir, 'rules')
   const rulePath = path.join(rulesDir, RULE_FILENAME)
+  const mcpPath = path.join(cfgDir, 'mcp_config.json')
 
   let hooksObj = {}
   if (tx.exists(hooksPath)) {
@@ -436,6 +506,21 @@ function updateAntigravityIntegration(opts, homeDir) {
   }
 
   requireObject(hooksObj, hooksPath)
+
+  let mcpObj = {}
+  if (tx.exists(mcpPath)) {
+    const rawMcp = tx.read(mcpPath)
+    try {
+      mcpObj = rawMcp.trim() ? JSON.parse(rawMcp) : {}
+    } catch {
+      throw new Error('Existing ~/.gemini/config/mcp_config.json is invalid JSON; aborting safe merge.')
+    }
+  }
+  requireObject(mcpObj, mcpPath)
+  if (mcpObj.mcpServers !== undefined) {
+    requireObject(mcpObj.mcpServers, `${mcpPath}#mcpServers`)
+  }
+
   if (opts.enable) {
     const hookScript = path.join(opts.pluginRoot, 'src', 'entries', 'hook-bridge.mjs')
     const isNodeBinary = path.basename(process.execPath).toLowerCase().startsWith('node')
@@ -459,6 +544,12 @@ function updateAntigravityIntegration(opts, homeDir) {
       '3. Never spawn subagents just to summarize deliverables.'
     ].join('\n')
     tx.write(rulePath, `${ruleContent}\n`)
+
+    mcpObj.mcpServers = {
+      ...(mcpObj.mcpServers || {}),
+      [HOOK_KEY]: buildAntigravityMcpSpec(opts.pluginRoot)
+    }
+    tx.write(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`)
   } else {
     if (hooksObj && typeof hooksObj === 'object' && HOOK_KEY in hooksObj) {
       delete hooksObj[HOOK_KEY]
@@ -466,6 +557,10 @@ function updateAntigravityIntegration(opts, homeDir) {
     }
     if (tx.exists(rulePath)) {
       tx.remove(rulePath)
+    }
+    if (mcpObj.mcpServers && typeof mcpObj.mcpServers === 'object' && HOOK_KEY in mcpObj.mcpServers) {
+      delete mcpObj.mcpServers[HOOK_KEY]
+      tx.write(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`)
     }
   }
 }

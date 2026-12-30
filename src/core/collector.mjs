@@ -7,6 +7,45 @@ import { discoverAgentTranscripts } from './agents/locator.mjs'
 import { discoverOpencodeCandidates, parseOpencodeTranscript } from './agents/opencode.mjs'
 
 const PATH_OR_FILE_EXT_RE = /(?:[A-Za-z]:[\\/][^\s"'`<>|*?()[\]]+|(?:[\w.\-\u4e00-\u9fa5]+[\\/])+[\w.\-\u4e00-\u9fa5]+|[\w.\-\u4e00-\u9fa5]{2,}\.(?:docx|doc|pdf|xlsx|xlsm|xls|pptx|ppt|md|html|htm|png|jpg|jpeg|webp|svg|csv|tsv|json|drawio|excalidraw|py|sh|ps1|ts|tsx|js|mjs))/gi
+const FILE_URL_RE = /file:\/\/[^\s"'`<>\]\r\n]+/gi
+const QUOTED_ABS_PATH_RE = /(["'])((?:[A-Za-z]:[\\/]|\/)[^"'\r\n<>|*?]+?\.[A-Za-z0-9]{1,8})\1/g
+const BOT_EXTERNAL_IGNORE_RE = /(?:^|[\\/])(?:\.orca|\.gemini|\.agents|\.codex|\.claude|\.qoder|agy-sessions|chat-scratch|AppData|node_modules|\.git|__pycache__|Temp)(?:[\\/]|$)/i
+
+export function isBotWorkspace(workspacePath) {
+  return /(?:^|[\\/])\.orca[\\/]bots[\\/][^\\/]+(?:[\\/]|$)/i.test(String(workspacePath || ''))
+}
+
+function isBotDeliverableCommandPath(workspacePath, absPath) {
+  if (!isBotWorkspace(workspacePath) || !absPath) return false
+  return !BOT_EXTERNAL_IGNORE_RE.test(absPath)
+}
+
+function parseFileUrlToPath(rawUrl) {
+  let cleaned = String(rawUrl || '').replace(/[`"'\]}.,;:!?，。；：！？]+$/g, '')
+  while (cleaned.endsWith(')')) {
+    const opens = (cleaned.match(/\(/g) || []).length
+    const closes = (cleaned.match(/\)/g) || []).length
+    if (closes > opens) cleaned = cleaned.slice(0, -1)
+    else break
+  }
+  if (!cleaned) return ''
+  let decoded = cleaned
+  try {
+    decoded = decodeURIComponent(cleaned)
+  } catch {
+    decoded = cleaned
+  }
+  if (/^file:\/\/(?:localhost)?\/[A-Za-z]:/i.test(decoded)) {
+    return decoded.replace(/^file:\/\/(?:localhost)?\//i, '')
+  }
+  if (/^file:\/\/\/[^/]/i.test(decoded)) {
+    return decoded.replace(/^file:\/\//i, '')
+  }
+  if (/^file:\/\//i.test(decoded)) {
+    return decoded.replace(/^file:/i, '').replace(/\//g, '\\')
+  }
+  return ''
+}
 
 /**
  * Return platform-aware candidate root directories where Antigravity/Orca stores session transcripts.
@@ -100,17 +139,30 @@ export function extractCleanUserPrompt(raw) {
  */
 export function extractFileTokensFromText(text) {
   if (!text || typeof text !== 'string') return []
-  const matches = text.match(PATH_OR_FILE_EXT_RE) || []
   const out = []
   const seen = new Set()
-  for (const m of matches) {
-    const cleaned = m.replace(/^[`"'([{]+|[`"')\]}.,;:!?，。；：！？]+$/g, '')
-    if (!cleaned || cleaned.length < 3) continue
-    if (/^https?:\/\//i.test(cleaned)) continue
+  const addToken = (tok) => {
+    const cleaned = String(tok || '').trim()
+    if (!cleaned || cleaned.length < 3) return
+    if (/^https?:\/\//i.test(cleaned)) return
     if (!seen.has(cleaned)) {
       seen.add(cleaned)
       out.push(cleaned)
     }
+  }
+  const strippedUrls = text.replace(FILE_URL_RE, (rawUrl) => {
+    const parsedPath = parseFileUrlToPath(rawUrl)
+    if (parsedPath) addToken(parsedPath)
+    return ' '
+  })
+  const strippedQuotes = strippedUrls.replace(QUOTED_ABS_PATH_RE, (_full, _q, innerPath) => {
+    addToken(innerPath)
+    return ' '
+  })
+  const matches = strippedQuotes.match(PATH_OR_FILE_EXT_RE) || []
+  for (const m of matches) {
+    const cleaned = m.replace(/^[`"'([{]+|[`"')\]}.,;:!?，。；：！？]+$/g, '')
+    addToken(cleaned)
   }
   return out
 }
@@ -1325,16 +1377,17 @@ function fuzzyResolveToken(token, index) {
 function resolveTokenInIndex(token, workspacePath, index) {
   if (!token) return null
   if (path.isAbsolute(token) && fs.existsSync(token)) {
-    const existing = index.byAbs.get(normalizePathKey(token))
+    const resolvedAbs = path.resolve(token)
+    const existing = index.byAbs.get(normalizePathKey(resolvedAbs))
     if (existing) return existing
     try {
-      const st = fs.statSync(token)
+      const st = fs.statSync(resolvedAbs)
       if (!st.isFile()) return null
       return {
-        absPath: token,
-        relPath: workspacePath ? path.relative(workspacePath, token) : path.basename(token),
-        name: path.basename(token),
-        ext: path.extname(token).toLowerCase(),
+        absPath: resolvedAbs,
+        relPath: workspacePath ? path.relative(workspacePath, resolvedAbs) : path.basename(resolvedAbs),
+        name: path.basename(resolvedAbs),
+        ext: path.extname(resolvedAbs).toLowerCase(),
         sizeBytes: st.size,
         mtimeMs: st.mtimeMs
       }
@@ -1415,7 +1468,7 @@ export function collectCandidateFiles(params) {
     ? turn.turnStartedAtMs ? turn.turnStartedAtMs - 10_000 : Number.POSITIVE_INFINITY
     : Date.now() - (params.recentWindowHours ?? 24) * 3600_000
   const turnWindowEnd =
-    onlyCompletedTurns && turn?.turnCompletedAtMs
+    !turn?.inProgress && turn?.turnCompletedAtMs
       ? turn.turnCompletedAtMs + 10_000
       : Number.POSITIVE_INFINITY
 
@@ -1467,11 +1520,12 @@ export function collectCandidateFiles(params) {
     }
     for (const tok of turn.commandTokens) {
       const resolved = resolveToken(tok)
-      // Only treat command-referenced files as turn deliverables if inside workspace and touched in this turn
+      // Treat command-referenced files as turn deliverables if inside workspace (or valid Bot external output) and touched in this turn
       if (resolved && workspacePath) {
         const relCheck = path.relative(workspacePath, resolved.absPath)
         const inWs = Boolean(relCheck) && !relCheck.startsWith('..') && !path.isAbsolute(relCheck)
-        if (inWs && resolved.mtimeMs >= turnWindowStart && resolved.mtimeMs <= turnWindowEnd) {
+        const allowedScope = inWs || isBotDeliverableCommandPath(workspacePath, resolved.absPath)
+        if (allowedScope && resolved.mtimeMs >= turnWindowStart && resolved.mtimeMs <= turnWindowEnd) {
           upsert(resolved, { fromCommand: true })
         }
       }
@@ -1624,7 +1678,8 @@ export function collectDeliverableTurnGroups(params) {
       if (resolved && workspacePath) {
         const relCheck = path.relative(workspacePath, resolved.absPath)
         const inWs = Boolean(relCheck) && !relCheck.startsWith('..') && !path.isAbsolute(relCheck)
-        if (inWs && resolved.mtimeMs >= windowStart && resolved.mtimeMs <= windowEnd) {
+        const allowedScope = inWs || isBotDeliverableCommandPath(workspacePath, resolved.absPath)
+        if (allowedScope && resolved.mtimeMs >= windowStart && resolved.mtimeMs <= windowEnd) {
           add(resolved, { fromCommand: true })
         }
       }
