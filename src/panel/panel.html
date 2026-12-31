@@ -194,9 +194,10 @@
     .dr-actions {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
+      flex-wrap: nowrap;
+      gap: 4px;
       padding-top: 4px;
+      min-width: 0;
     }
     .dr-ignore-btn {
       margin-inline-start: auto;
@@ -719,36 +720,6 @@
         transform: translateY(100%);
         opacity: 0.92;
       }
-    }
-    .dr-cat-bar {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-    .dr-cat-chip {
-      appearance: none;
-      border: 1px solid var(--border, #e5e7eb);
-      background: transparent;
-      color: var(--muted-foreground, #6b7280);
-      font-family: inherit;
-      font-size: 11px;
-      font-weight: 500;
-      line-height: 1;
-      padding: 4px 8px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-    }
-    .dr-cat-chip:hover {
-      background: var(--accent, rgba(127, 127, 127, 0.1));
-      color: var(--foreground, inherit);
-    }
-    .dr-cat-chip.is-active {
-      background: color-mix(in srgb, var(--primary, #2563eb) 14%, transparent);
-      border-color: color-mix(in srgb, var(--primary, #2563eb) 42%, transparent);
-      color: var(--primary, #2563eb);
-      font-weight: 600;
     }
     .dr-bot-new-bar {
       display: flex;

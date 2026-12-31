@@ -4,7 +4,7 @@
 
 ![Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片](./assets/readme/hero.svg)
 
-[![version 0.1.57](https://img.shields.io/badge/version-0.1.57-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 92 passed](https://img.shields.io/badge/tests-92%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.58](https://img.shields.io/badge/version-0.1.58-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 92 passed](https://img.shields.io/badge/tests-92%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、代码与可视化成果整理出来，收进右侧「交付物」面板，并在支持 Orca Chat 模式的对话末尾生成可点击的交付物卡片。过程脚本、构建模板与临时文件默认折叠，不再淹没真正的成果。
 
@@ -53,7 +53,8 @@ Orca 中不同 Agent 支持两种运行形态：**Chat 模式**（支持右侧�
 | --- | --- | --- |
 | **完整支持** | Antigravity | Orca Chat 模式 + 右侧栏交付物归集 + 回复末尾卡片 |
 | **完整支持** | Qoder CLI | Orca 终端模式 + 右侧栏交付物归集与轮次解析 |
-| **实验性支持（Beta）** | Claude Code、Codex、Qoder CN、CodeBuddy、OpenCode、OpenCode 2、Pi、OMP、Copilot、Grok | 右侧栏交付物归集 + 回复末尾卡片（Orca Chat 模式） |
+| **完整支持** | OpenCode、OpenCode 2 | Orca Chat 模式 + 右侧栏交付物归集（v1/v2 SQLite 实机验证）+ 回复末尾卡片 |
+| **实验性支持（Beta）** | Claude Code、Codex、Qoder CN、CodeBuddy、Pi、OMP、Copilot、Grok | 右侧栏交付物归集 + 回复末尾卡片（Orca Chat 模式） |
 
 > 说明：实验性支持（Beta）工具可能存在轻微适配偏差，仅影响交付物的识别与展示效率。在「设置 → Agent 支持」中，每个工具由总开关控制全部功能：开启后整理右侧栏交付物并在支持的 Chat 模式回复末尾生成卡片；关闭后该工具会话窗口内的右侧栏同步停用，并清理插件写入的本地配置。只有已在 Orca 安装并启用的工具才会开放开关，未安装项仅只读展示状态。
 
@@ -112,7 +113,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 
 ### Agent 总开关与本地配置写入范围
 
-在「设置 → Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI，其余 10 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
+在「设置 → Agent 支持」中，每个 Agent 由**唯一总开关**控制其全部子功能（右侧栏扫描、轮次解析及 Chat 模式卡片配置）：关闭某 Agent 后，不仅会清理插件写入该工具的配置键，也会在对应 Agent 的会话窗口中停用右侧栏展示。常规支持包含 Antigravity、Qoder CLI、OpenCode、OpenCode 2，其余 8 个工具归入「实验性支持（Beta）」折叠区。只有当前 Orca 环境中可用（与 `orca agent installed` 对齐）且对应本地配置目录存在的工具才会开放开关；未安装 CLI 或被 Orca 禁用的工具仅只读显示状态，不会创建配置目录。启用时仅写入 `deliverables-radar` 专属键，写前生成 `*.bak-deliverables` 备份，关闭开关即移除插件专属键并删除插件创建后变空的规则文件。Qoder CN 需检测到可执行的 `qoderclicn` CLI（`~/.qoder-cn/bin`、`~/.qoder-cn/entry` 或 PATH）。
 
 | Agent | 被修改的配置文件 |
 | --- | --- |

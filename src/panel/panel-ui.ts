@@ -79,7 +79,8 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.57'
+const COMPACT_ACTIONS_BREAKPOINT_PX = 460
+const PLUGIN_VERSION = '0.1.58'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -96,8 +97,8 @@ const AGENT_INTEGRATIONS: Array<{
   { id: 'codex', label: 'Codex', vendor: 'OpenAI', tier: 'ready', chatSurface: true },
   { id: 'qoder-cn', label: 'Qoder CN', vendor: 'Alibaba', tier: 'ready', chatSurface: true },
   { id: 'codebuddy', label: 'CodeBuddy', vendor: 'Tencent', tier: 'ready', chatSurface: true },
-  { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
-  { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode', tier: 'ready', chatSurface: true },
+  { id: 'opencode', label: 'OpenCode', vendor: 'OpenCode', tier: 'core', chatSurface: true },
+  { id: 'opencode2', label: 'OpenCode 2', vendor: 'OpenCode', tier: 'core', chatSurface: true },
   { id: 'pi', label: 'Pi', vendor: 'Pi', tier: 'ready', chatSurface: true },
   { id: 'omp', label: 'OMP', vendor: 'Pi', tier: 'ready', chatSurface: true },
   { id: 'copilot', label: 'Copilot', vendor: 'GitHub', tier: 'ready', chatSurface: true },
@@ -130,6 +131,9 @@ function App() {
   const [guideDismissed, setGuideDismissed] = useState<boolean>(true)
   const [toast, setToast] = useState<{ text: string; status: 'success' | 'info' | 'error' } | null>(null)
   const [isNarrow, setIsNarrow] = useState<boolean>(() => window.innerWidth <= NARROW_BREAKPOINT_PX)
+  const [isCompactActions, setIsCompactActions] = useState<boolean>(
+    () => window.innerWidth <= COMPACT_ACTIONS_BREAKPOINT_PX
+  )
   const [busyAction, setBusyAction] = useState<{ absPath: string; mode: OpenMode } | null>(null)
   const [locatedPaths, setLocatedPaths] = useState<string[]>([])
   const [currentCollapsed, setCurrentCollapsed] = useState<boolean>(false)
@@ -293,13 +297,17 @@ function App() {
   useEffect(() => {
     const el = shellRef.current
     if (!el || typeof ResizeObserver === 'undefined') {
-      const onResize = () => setIsNarrow(window.innerWidth <= NARROW_BREAKPOINT_PX)
+      const onResize = () => {
+        setIsNarrow(window.innerWidth <= NARROW_BREAKPOINT_PX)
+        setIsCompactActions(window.innerWidth <= COMPACT_ACTIONS_BREAKPOINT_PX)
+      }
       window.addEventListener('resize', onResize)
       return () => window.removeEventListener('resize', onResize)
     }
     const ro = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect?.width ?? el.clientWidth
       setIsNarrow(width > 0 && width <= NARROW_BREAKPOINT_PX)
+      setIsCompactActions(width > 0 && width <= COMPACT_ACTIONS_BREAKPOINT_PX)
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -987,7 +995,7 @@ function App() {
                       label: isRevealing ? t.openingAction : t.revealFolder,
                       tooltip: t.revealFolder,
                       icon: ICON_FOLDER,
-                      isIconOnly: isNarrow,
+                      isIconOnly: isNarrow || isCompactActions,
                       isLoading: isRevealing,
                       variant: 'secondary',
                       size: 'sm',
@@ -998,7 +1006,7 @@ function App() {
                   label: t.copyPath,
                   tooltip: t.copyPath,
                   icon: ICON_COPY,
-                  isIconOnly: isNarrow || isMedium,
+                  isIconOnly: isNarrow || isMedium || isCompactActions,
                   variant: 'ghost',
                   size: 'sm',
                   onClick: () => void copyItemPath(item)
@@ -1279,8 +1287,8 @@ function App() {
                       onChange: handleSearchChange
                     }),
                     h(
-                      'div',
-                      { className: 'dr-cat-bar', role: 'group', 'aria-label': t.searchLabel },
+                      HStack,
+                      { gap: 1, wrap: 'wrap', align: 'center' },
                       ...(
                         [
                           { id: 'all', label: t.catAll },
@@ -1290,17 +1298,13 @@ function App() {
                           { id: 'code', label: t.catCode }
                         ] as Array<{ id: DeliverableCategory; label: string }>
                       ).map((cat) =>
-                        h(
-                          'button',
-                          {
-                            key: cat.id,
-                            type: 'button',
-                            className: `dr-cat-chip${category === cat.id ? ' is-active' : ''}`,
-                            'aria-pressed': category === cat.id,
-                            onClick: () => setCategory(cat.id)
-                          },
-                          cat.label
-                        )
+                        h(Button, {
+                          key: cat.id,
+                          label: cat.label,
+                          variant: category === cat.id ? 'secondary' : 'ghost',
+                          size: 'sm',
+                          onClick: () => setCategory(cat.id)
+                        })
                       )
                     ),
                     snapshot?.isBotWorkspace && (snapshot.newCount || 0) > 0

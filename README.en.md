@@ -4,7 +4,7 @@
 
 ![Deliverables Radar: turn-grouped primary deliverables in the Orca sidebar and inline chat cards with process-script filtering](./assets/readme/hero.svg)
 
-[![version 0.1.57](https://img.shields.io/badge/version-0.1.57-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 92 passed](https://img.shields.io/badge/tests-92%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.58](https://img.shields.io/badge/version-0.1.58-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 92 passed](https://img.shields.io/badge/tests-92%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar is an Orca plugin** that extracts the real deliverables produced in each conversation turn—documents, spreadsheets, code artifacts, and interactive web previews—into the right-hand **Deliverables** sidebar and compact inline chat cards (`::orca-visual`), while folding helper scripts, draft templates, and temporary files out of the way.
 
@@ -53,7 +53,8 @@ Orca agents run in two distinct modes: **Chat mode** (sidebar tracking + end-of-
 | --- | --- | --- |
 | **Core Support** | Antigravity | Orca Chat mode + sidebar deliverables + end-of-reply cards |
 | **Core Support** | Qoder CLI | Orca Terminal mode + sidebar deliverables & turn parsing |
-| **Experimental (Beta)** | Claude Code, Codex, Qoder CN, CodeBuddy, OpenCode, OpenCode 2, Pi, OMP, Copilot, Grok | Sidebar deliverables + end-of-reply cards (Orca Chat mode) |
+| **Core Support** | OpenCode, OpenCode 2 | Orca Chat mode + sidebar deliverables (v1/v2 SQLite live-verified) + end-of-reply cards |
+| **Experimental (Beta)** | Claude Code, Codex, Qoder CN, CodeBuddy, Pi, OMP, Copilot, Grok | Sidebar deliverables + end-of-reply cards (Orca Chat mode) |
 
 > Note: Experimental tools are in Beta; minor integration differences may occur and only affect deliverable detection and display efficiency. Under **Settings → Agent Support**, each agent is controlled by a single master switch: enabling tracks turn deliverables in the sidebar and configures end-of-reply cards on Chat-capable agents; disabling turns off the sidebar inside that agent's sessions and removes plugin-managed config entries. Switches are enabled only for tools installed and active in Orca; unavailable agents are shown read-only without writing to disk.
 
