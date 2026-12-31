@@ -11,7 +11,7 @@ import { atomicWrite } from '../core/file-transaction.mjs'
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.55'
+  version: '0.1.56'
 }
 
 const TOOLS = [

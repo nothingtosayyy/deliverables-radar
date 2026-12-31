@@ -375,7 +375,7 @@ export function classifyAndRankDeliverables(candidates, options = {}) {
     if (!c || !c.absPath) continue
     const rel = c.relPath || c.name
     if (isHardIgnoredPath(rel, extraExcludes, c.absPath)) continue
-    const normalizedKey = path.resolve(c.absPath).replace(/\\/g, '/')
+    const normalizedKey = path.resolve(c.absPath.replace(/\\/g, '/')).replace(/\\/g, '/')
     const key = process.platform === 'win32' ? normalizedKey.toLowerCase() : normalizedKey
     const prev = unique.get(key)
     if (!prev) {

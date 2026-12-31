@@ -51,10 +51,10 @@ function parseFileUrlToPath(rawUrl) {
   if (/^file:\/\/(?:localhost)?\/[A-Za-z]:/i.test(decoded)) {
     return decoded.replace(/^file:\/\/(?:localhost)?\//i, '')
   }
-  if (/^file:\/\/\/[^/]/i.test(decoded)) {
-    return decoded.replace(/^file:\/\//i, '')
+  if (/^file:\/\/\/+/i.test(decoded)) {
+    return decoded.replace(/^file:\/\/\/+/i, '/')
   }
-  if (/^file:\/\//i.test(decoded)) {
+  if (/^file:\/\/[^/]/i.test(decoded)) {
     return decoded.replace(/^file:/i, '').replace(/\//g, '\\')
   }
   return ''
