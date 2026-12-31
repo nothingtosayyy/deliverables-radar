@@ -600,3 +600,9 @@ test('panel category filter accurately filters doc/sheet/visual/code items', asy
   assert.deepEqual(filterItems(items, '', 'visual').map((i) => i.name), ['c.png'])
   assert.deepEqual(filterItems(items, '', 'code').map((i) => i.name), ['d.ts'])
 })
+
+test('collapse buttons remain interactive while category filter or search query is active', () => {
+  const ui = fs.readFileSync(path.join(process.cwd(), 'src/panel/panel-ui.ts'), 'utf8')
+  assert.equal(ui.includes('hasSearchQuery ? false : historyCollapsed'), false)
+  assert.equal(ui.includes('hasSearchQuery ? true : explicit'), false)
+})

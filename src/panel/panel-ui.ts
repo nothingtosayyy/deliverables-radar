@@ -80,7 +80,7 @@ import {
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
 const COMPACT_ACTIONS_BREAKPOINT_PX = 460
-const PLUGIN_VERSION = '0.1.58'
+const PLUGIN_VERSION = '0.1.59'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -720,6 +720,7 @@ function App() {
       setQuery(next)
       const q = next.trim().toLowerCase()
       if (!q || !snapshot) return
+      setHistoryCollapsed(false)
       const allItems = [
         ...(snapshot.deliverables || []),
         ...(snapshot.historyDeliverables || []),
@@ -756,7 +757,6 @@ function App() {
     () => (snapshot ? filterItems(snapshot.historyDeliverables || [], query, category) : []),
     [snapshot, query, category]
   )
-  const hasSearchQuery = Boolean(query.trim()) || category !== 'all'
   const historyGroups = useMemo<HistoryTurnGroup[]>(() => {
     if (!snapshot) return []
     const rawGroups = snapshot.historyGroups
@@ -776,7 +776,7 @@ function App() {
       }
     ]
   }, [category, historyItems, query, snapshot])
-  const effectiveHistoryCollapsed = hasSearchQuery ? false : historyCollapsed
+  const effectiveHistoryCollapsed = historyCollapsed
   const cardSize: CardSize =
     snapshot?.settings?.cardSize === 'compact' || snapshot?.settings?.cardSize === 'large'
       ? snapshot.settings.cardSize
@@ -784,6 +784,7 @@ function App() {
   const showHistoryTurnHeaders =
     historyGroups.length > 1 || (historyGroups.length === 1 && historyGroups[0].source === 'turn')
   const allSectionsOpen =
+    (pinnedItems.length === 0 || !pinnedCollapsed) &&
     !currentCollapsed &&
     (historyGroups.length === 0 ||
       (!effectiveHistoryCollapsed &&
@@ -794,6 +795,7 @@ function App() {
   const toggleAllSections = useCallback(() => {
     hideTooltipNow()
     if (allSectionsOpen) {
+      setPinnedCollapsed(true)
       setCurrentCollapsed(true)
       setHistoryCollapsed(true)
       const next: Record<string, boolean> = {}
@@ -801,6 +803,7 @@ function App() {
       setExpandedHistoryTurns(next)
       return
     }
+    setPinnedCollapsed(false)
     setCurrentCollapsed(false)
     setHistoryCollapsed(false)
     const next: Record<string, boolean> = {}
@@ -1303,7 +1306,10 @@ function App() {
                           label: cat.label,
                           variant: category === cat.id ? 'secondary' : 'ghost',
                           size: 'sm',
-                          onClick: () => setCategory(cat.id)
+                          onClick: () => {
+                            setCategory(cat.id)
+                            if (cat.id !== 'all') setHistoryCollapsed(false)
+                          }
                         })
                       )
                     ),
@@ -1423,7 +1429,7 @@ function App() {
                               : showHistoryTurnHeaders
                                 ? historyGroups.map((group, idx) => {
                                     const explicit = expandedHistoryTurns[group.key]
-                                    const isOpen = hasSearchQuery ? true : explicit !== undefined ? explicit : idx === 0
+                                    const isOpen = explicit !== undefined ? explicit : idx === 0
                                     const groupLabel =
                                       group.source === 'workspace'
                                         ? t.historyWorkspaceGroup
