@@ -869,3 +869,83 @@ test('switching to missing/remote workspace returns non-stale empty snapshot and
     fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })
+
+test('deliverables.togglePin persists pinned deliverables and Bot workspace tracks newCount + markSeen', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-pin-bot-'))
+  const botWs = path.join(tmpRoot, '.orca', 'bots', 'bot-pin')
+  fs.mkdirSync(botWs, { recursive: true })
+  const oldDoc = path.join(botWs, '基线方案.docx')
+  fs.writeFileSync(oldDoc, 'v1')
+  const past = new Date(Date.now() - 60_000)
+  fs.utimesSync(oldDoc, past, past)
+
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  const prevAppData = process.env.APPDATA
+  try {
+    const fakeHome = path.join(tmpRoot, 'home')
+    fs.mkdirSync(fakeHome, { recursive: true })
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+    process.env.APPDATA = path.join(fakeHome, 'AppData', 'Roaming')
+
+    const host = mockHost({
+      settings: { scanAgySessions: false, filterProcessDeliverables: true },
+      results: {
+        'workspace.readContext': { workspaceId: 'ws-bot-pin', branch: 'main', displayName: 'BotPin', terminals: [] },
+        'workspace.list': {
+          workspaces: [{ id: 'ws-bot-pin', kind: 'folder', name: 'BotPin', path: botWs, branch: 'main', hostId: 'local' }],
+          truncated: false
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+
+    // 1. First scan establishes Bot seen baseline (newCount === 0)
+    const first = await worker.request('deliverables.scan', { workspaceId: 'ws-bot-pin', theme: 'dark', forceRefresh: true })
+    assert.equal(first.isBotWorkspace, true)
+    assert.equal(first.newCount, 0)
+
+    // 2. Pin oldDoc and verify it appears in pinnedDeliverables
+    const pinRes = await worker.request('deliverables.togglePin', { absPath: oldDoc, pinned: true })
+    assert.equal(pinRes.ok, true)
+    assert.equal(pinRes.pinned, true)
+    const afterPin = await worker.request('deliverables.scan', { workspaceId: 'ws-bot-pin', theme: 'dark', forceRefresh: true })
+    assert.equal(afterPin.pinnedDeliverables?.length, 1)
+    assert.equal(afterPin.pinnedDeliverables?.[0].name, '基线方案.docx')
+    assert.equal(afterPin.pinnedDeliverables?.[0].pinned, true)
+
+    // 3. Create a brand-new background Bot output (mtime in future relative to baseline)
+    const newDoc = path.join(botWs, '定时日报.docx')
+    fs.writeFileSync(newDoc, 'fresh-report')
+    const future = new Date(Date.now() + 5000)
+    fs.utimesSync(newDoc, future, future)
+    const withNew = await worker.request('deliverables.scan', { workspaceId: 'ws-bot-pin', theme: 'dark', forceRefresh: true })
+    assert.equal(withNew.newCount, 1)
+    assert.equal(withNew.historyDeliverables.some((d) => d.name === '定时日报.docx' && d.isNew === true), true)
+
+    // 4. Mark seen resets newCount to 0 (with future timestamp slightly backdated to now)
+    fs.utimesSync(newDoc, new Date(Date.now() - 1000), new Date(Date.now() - 1000))
+    const seenRes = await worker.request('deliverables.markSeen', { workspaceId: 'ws-bot-pin' })
+    assert.equal(seenRes.ok, true)
+    const afterSeen = await worker.request('deliverables.scan', { workspaceId: 'ws-bot-pin', theme: 'dark', forceRefresh: true })
+    assert.equal(afterSeen.newCount, 0)
+
+    // 5. Unpin removes it from pinnedDeliverables
+    const unpinRes = await worker.request('deliverables.togglePin', { absPath: oldDoc, pinned: false })
+    assert.equal(unpinRes.ok, true)
+    assert.equal(unpinRes.pinned, false)
+    const afterUnpin = await worker.request('deliverables.scan', { workspaceId: 'ws-bot-pin', theme: 'dark', forceRefresh: true })
+    assert.equal(afterUnpin.pinnedDeliverables?.length, 0)
+
+    await worker.deactivate()
+  } finally {
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    if (prevAppData === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevAppData
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+})

@@ -22,8 +22,12 @@ export type PluginLanguage =
   | 'de'
   | 'es'
 
+export type DeliverableCategory = 'all' | 'doc' | 'sheet' | 'visual' | 'code'
+
 export interface DeliverableViewItem extends ClassifiedDeliverable {
   iconKey: string
+  pinned?: boolean
+  isNew?: boolean
 }
 
 export interface IntegrationStatus {
@@ -72,6 +76,9 @@ export interface DeliverablesSnapshot {
   userPrompt: string
   conversationId: string | null
   disabledAgent?: DisabledAgentInfo | null
+  isBotWorkspace?: boolean
+  newCount?: number
+  pinnedDeliverables?: DeliverableViewItem[]
   deliverables: DeliverableViewItem[]
   historyDeliverables: DeliverableViewItem[]
   historyGroups?: HistoryTurnGroup[]
@@ -131,6 +138,14 @@ declare module 'orca' {
     'deliverables.sessionSignature': {
       input: Record<string, never> | undefined
       output: { signature: string }
+    }
+    'deliverables.togglePin': {
+      input: { absPath: string; pinned?: boolean }
+      output: { ok: boolean; pinned: boolean; pinnedFiles: string[] }
+    }
+    'deliverables.markSeen': {
+      input: { workspaceId?: string } | undefined
+      output: { ok: boolean; lastSeenAtMs: number }
     }
   }
 

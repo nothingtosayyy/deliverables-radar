@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { AGENT_CATALOG } from '../core/agents/catalog.mjs'
 import { classifyAndRankDeliverables, type ClassifiedDeliverable } from '../core/classifier.mjs'
-import { collectDeliverableTurnGroups, normalizePathKey, scanWorkspaceFiles } from '../core/collector.mjs'
+import { collectDeliverableTurnGroups, isBotWorkspace, normalizePathKey, scanWorkspaceFiles } from '../core/collector.mjs'
 import { getActiveSessionInfo, watchActiveSession } from '../core/orca-state.mjs'
 import {
   KNOWN_INTEGRATION_AGENTS,
@@ -655,6 +655,110 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!snapshot.stale && snapshot.generation === scanGeneration) orca.panels.post('deliverables.updated', snapshot)
   }
   let lastThemeMode: 'light' | 'dark' = 'dark'
+  const fallbackPinnedStore = new Map<string, string[]>()
+  const fallbackBotSeenStore = new Map<string, number>()
+
+  async function readPinnedFilesForWorkspace(workspacePath: string | null): Promise<string[]> {
+    if (!workspacePath) return []
+    const wsKey = normalizePathKey(workspacePath)
+    try {
+      const stored = await orca.storage?.get('pinnedByWorkspace')
+      if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+        const list = (stored as Record<string, unknown>)[wsKey]
+        if (Array.isArray(list)) return list.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+      }
+    } catch {
+      // fall through to memory store
+    }
+    return fallbackPinnedStore.get(wsKey) || []
+  }
+
+  async function writePinnedFilesForWorkspace(workspacePath: string, files: string[]): Promise<void> {
+    const wsKey = normalizePathKey(workspacePath)
+    const deduped: string[] = []
+    const seen = new Set<string>()
+    for (const f of files) {
+      const trimmed = String(f || '').trim()
+      if (!trimmed) continue
+      const k = normalizePathKey(trimmed)
+      if (seen.has(k)) continue
+      seen.add(k)
+      deduped.push(path.resolve(trimmed))
+      if (deduped.length >= 20) break
+    }
+    fallbackPinnedStore.set(wsKey, deduped)
+    try {
+      const prev = await orca.storage?.get('pinnedByWorkspace')
+      const next: Record<string, string[]> =
+        prev && typeof prev === 'object' && !Array.isArray(prev)
+          ? { ...(prev as Record<string, string[]>) }
+          : {}
+      next[wsKey] = deduped
+      await orca.storage?.set('pinnedByWorkspace', next)
+    } catch {
+      // ignore storage errors in limited hosts
+    }
+  }
+
+  async function readBotLastSeen(workspacePath: string | null): Promise<number> {
+    if (!workspacePath) return 0
+    const wsKey = normalizePathKey(workspacePath)
+    try {
+      const stored = await orca.storage?.get('botLastSeenByWorkspace')
+      if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+        const ts = Number((stored as Record<string, unknown>)[wsKey])
+        if (Number.isFinite(ts) && ts > 0) return ts
+      }
+    } catch {
+      // fall through
+    }
+    return fallbackBotSeenStore.get(wsKey) || 0
+  }
+
+  async function writeBotLastSeen(workspacePath: string, ts: number): Promise<void> {
+    const wsKey = normalizePathKey(workspacePath)
+    fallbackBotSeenStore.set(wsKey, ts)
+    try {
+      const prev = await orca.storage?.get('botLastSeenByWorkspace')
+      const next: Record<string, number> =
+        prev && typeof prev === 'object' && !Array.isArray(prev)
+          ? { ...(prev as Record<string, number>) }
+          : {}
+      next[wsKey] = ts
+      await orca.storage?.set('botLastSeenByWorkspace', next)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  // Public Host API adapter hook: Orca 1.4.314+ exposes agent.status / agent.listSessions
+  // but not focused tab identity yet. Prefer public Host API when SQLite active-tab info is unavailable.
+  async function resolveActiveSessionWithHostFallback(workspaceId: string | null) {
+    const direct = getActiveSessionInfo(workspaceId, { home: os.homedir(), bypassCache: true })
+    if (direct) return direct
+    if (!workspaceId || !orca.host.has('agent.status')) return null
+    try {
+      const callHost = orca.host.call as (method: string, params?: unknown) => Promise<unknown>
+      const status = (await callHost('agent.status', { workspaceId })) as {
+        agents?: Array<{ terminalId?: string | null; agent?: string | null; state?: string; sessionId?: string | null }>
+      }
+      const agents = Array.isArray(status?.agents) ? status.agents : []
+      const working = agents.filter((a) => a && a.sessionId && a.state === 'working')
+      const picked = working.length === 1 ? working[0] : agents.length === 1 && agents[0]?.sessionId ? agents[0] : null
+      if (picked?.sessionId) {
+        return {
+          tabId: picked.terminalId || `host:${picked.sessionId}`,
+          provider: picked.agent || null,
+          providerSessionId: picked.sessionId,
+          key: `host:${picked.agent || ''}:${picked.sessionId}`
+        }
+      }
+    } catch {
+      // ignore when host lacks workspaceId param or rejects
+    }
+    return null
+  }
+
   const MAX_CONFIRMED_CACHE = 24
   const confirmedByWorkspace = new Map<string, { snapshot: DeliverablesSnapshot; signature: string }>()
   function setConfirmedCache(key: string, entry: { snapshot: DeliverablesSnapshot; signature: string }) {
@@ -834,7 +938,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
 
     const wsKey = target.workspaceId || target.workspacePath
-    const activeSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir(), bypassCache: true })
+    const activeSession = await resolveActiveSessionWithHostFallback(target.workspaceId)
     if (generation === scanGeneration) ensureSessionWatcher(target.workspaceId, activeSession?.key || '')
     const sessionSignature = activeSession?.key || ''
     const activeAgentId = await resolveActiveAgentId(orca, target.workspaceId, activeSession)
@@ -1041,6 +1145,75 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     }
 
+    const pinnedPaths = await readPinnedFilesForWorkspace(target.workspacePath)
+    const pinnedKeySet = new Set(pinnedPaths.map((p) => normalizePathKey(p)))
+    const byKey = new Map<string, DeliverableViewItem>()
+    for (const item of [...deliverables, ...historyDeliverables, ...others]) {
+      const k = normalizePathKey(item.absPath)
+      if (pinnedKeySet.has(k)) item.pinned = true
+      if (!byKey.has(k)) byKey.set(k, item)
+    }
+    const pinnedDeliverables: DeliverableViewItem[] = []
+    for (const rawPin of pinnedPaths) {
+      const k = normalizePathKey(rawPin)
+      const existing = byKey.get(k)
+      if (existing) {
+        pinnedDeliverables.push({ ...existing, pinned: true })
+        continue
+      }
+      try {
+        if (fs.existsSync(rawPin)) {
+          const st = fs.statSync(rawPin)
+          if (st.isFile()) {
+            const rel = target.workspacePath ? path.relative(target.workspacePath, rawPin) : path.basename(rawPin)
+            const rankedPin = classifyAndRankDeliverables(
+              [
+                {
+                  absPath: rawPin,
+                  relPath: rel,
+                  name: path.basename(rawPin),
+                  ext: path.extname(rawPin).toLowerCase(),
+                  sizeBytes: st.size,
+                  mtimeMs: st.mtimeMs,
+                  fromToolWrite: true
+                }
+              ],
+              { userPrompt: '', extraExcludes: [] }
+            )
+            if (rankedPin.items[0]) {
+              const attachedPin = attachIcons([rankedPin.items[0]], effectiveTheme, iconMap)[0]
+              if (attachedPin) pinnedDeliverables.push({ ...attachedPin, pinned: true })
+            }
+          }
+        }
+      } catch {
+        // ignore unreadable pinned file
+      }
+    }
+
+    const botWs = isBotWorkspace(target.workspacePath)
+    let newCount = 0
+    if (botWs && target.workspacePath) {
+      let lastSeenAtMs = await readBotLastSeen(target.workspacePath)
+      if (lastSeenAtMs === 0) {
+        // Establish initial baseline on first visit so pre-existing files are not all marked NEW.
+        lastSeenAtMs = Date.now()
+        await writeBotLastSeen(target.workspacePath, lastSeenAtMs)
+      } else {
+        const seenNewKeys = new Set<string>()
+        for (const item of [...deliverables, ...historyDeliverables]) {
+          if (!item.missing && item.mtimeMs > lastSeenAtMs) {
+            item.isNew = true
+            const k = normalizePathKey(item.absPath)
+            if (!seenNewKeys.has(k)) {
+              seenNewKeys.add(k)
+              newCount += 1
+            }
+          }
+        }
+      }
+    }
+
     const nextSignature = computeDeliverablesSignature(deliverables, historyDeliverables)
     const didChangeConfirmed =
       Boolean(options.notifyOnDiff) &&
@@ -1053,11 +1226,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       workspacePath: target.workspacePath,
       intent: chosenRanked?.intent ?? histRanked?.intent ?? 'general',
       turnScope:
-        deliverables.length === 0 && historyDeliverables.length === 0 && allOtherRaw.length === 0
+        deliverables.length === 0 && historyDeliverables.length === 0 && allOtherRaw.length === 0 && pinnedDeliverables.length === 0
           ? 'empty'
           : effectiveTurnScope,
       userPrompt: chosenGroup?.userPrompt || collected.userPrompt,
       conversationId: collected.conversationId || null,
+      isBotWorkspace: botWs,
+      newCount,
+      pinnedDeliverables,
       deliverables,
       historyDeliverables,
       historyGroups,
@@ -1141,6 +1317,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const scannedPaths = new Set<string>()
     if (sameSnapshotWorkspace) {
       for (const item of [
+        ...(latestSnapshot?.pinnedDeliverables || []),
         ...(latestSnapshot?.deliverables || []),
         ...(latestSnapshot?.historyDeliverables || []),
         ...(latestSnapshot?.others || [])
@@ -1333,6 +1510,36 @@ export default function activate(orca: OrcaWorkerApi): void {
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     postSnapshot(snap)
     return { ok: true, settings: snap.settings }
+  })
+
+  orca.panels.handle('deliverables.togglePin', async (input) => {
+    const absRaw = String(input?.absPath || '').trim()
+    const target = await resolveWorkspaceTarget(orca)
+    if (!absRaw || !target.workspacePath) {
+      return { ok: false, pinned: false, pinnedFiles: [] }
+    }
+    const resolved = path.resolve(absRaw)
+    const targetKey = normalizePathKey(resolved)
+    const existing = await readPinnedFilesForWorkspace(target.workspacePath)
+    const hasAlready = existing.some((p) => normalizePathKey(p) === targetKey)
+    const shouldPin = typeof input?.pinned === 'boolean' ? input.pinned : !hasAlready
+    const next = shouldPin
+      ? [resolved, ...existing.filter((p) => normalizePathKey(p) !== targetKey)]
+      : existing.filter((p) => normalizePathKey(p) !== targetKey)
+    await writePinnedFilesForWorkspace(target.workspacePath, next)
+    const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+    postSnapshot(snap)
+    return { ok: true, pinned: shouldPin, pinnedFiles: next }
+  })
+
+  orca.panels.handle('deliverables.markSeen', async (input) => {
+    const target = await resolveWorkspaceTarget(orca, input?.workspaceId)
+    const now = Date.now()
+    if (!target.workspacePath) return { ok: false, lastSeenAtMs: now }
+    await writeBotLastSeen(target.workspacePath, now)
+    const snap = await scanWorkspace(input?.workspaceId, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
+    postSnapshot(snap)
+    return { ok: true, lastSeenAtMs: now }
   })
 
   orca.panels.handle('deliverables.toggleHook', (input) => withIntegrationUpdate(async () => {

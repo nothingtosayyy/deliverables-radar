@@ -575,3 +575,28 @@ test('chat card localizes suppressed reasons and French/German/Spanish singular 
     assert.equal(/[（(]/.test(setting.description), false, `Setting description has parenthetical: ${setting.key}`)
   }
 })
+
+test('panel category filter accurately filters doc/sheet/visual/code items', async () => {
+  const { filterItems } = await import('../src/panel/helpers')
+  const base = {
+    sizeBytes: 100,
+    sizeLabel: '100 B',
+    mtimeMs: Date.now(),
+    tier: 'primary' as const,
+    score: 80,
+    summary: 'test',
+    reason: '',
+    iconKey: 'file'
+  }
+  const items = [
+    { ...base, absPath: 'C:/ws/a.docx', relPath: 'a.docx', name: 'a.docx', ext: '.docx', roleKey: 'doc', roleLabel: '文档', formatLabel: 'DOCX' },
+    { ...base, absPath: 'C:/ws/b.xlsx', relPath: 'b.xlsx', name: 'b.xlsx', ext: '.xlsx', roleKey: 'sheet', roleLabel: '表格', formatLabel: 'XLSX' },
+    { ...base, absPath: 'C:/ws/c.png', relPath: 'c.png', name: 'c.png', ext: '.png', roleKey: 'image', roleLabel: '图片', formatLabel: 'PNG' },
+    { ...base, absPath: 'C:/ws/d.ts', relPath: 'd.ts', name: 'd.ts', ext: '.ts', roleKey: 'code', roleLabel: '代码', formatLabel: 'TS' }
+  ]
+  assert.equal(filterItems(items, '', 'all').length, 4)
+  assert.deepEqual(filterItems(items, '', 'doc').map((i) => i.name), ['a.docx'])
+  assert.deepEqual(filterItems(items, '', 'sheet').map((i) => i.name), ['b.xlsx'])
+  assert.deepEqual(filterItems(items, '', 'visual').map((i) => i.name), ['c.png'])
+  assert.deepEqual(filterItems(items, '', 'code').map((i) => i.name), ['d.ts'])
+})

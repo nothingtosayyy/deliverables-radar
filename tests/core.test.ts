@@ -1137,3 +1137,36 @@ test('classifyAndRankDeliverables deduplicates mixed-slash paths on Windows', ()
     fs.rmSync(baseDir, { recursive: true, force: true })
   }
 })
+
+test('transcript parse cache reuses parsed turns for unchanged files and invalidates on write', async () => {
+  const { clearTranscriptParseCache, getTranscriptCacheStats, parseDeliverableTurns } = await import('../src/core/collector.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-cache-test-'))
+  try {
+    clearTranscriptParseCache()
+    const file = path.join(dir, 'session.jsonl')
+    const line1 = JSON.stringify({ type: 'USER_INPUT', content: '生成报告', created_at: '2026-12-31T01:00:00Z' })
+    const line2 = JSON.stringify({ type: 'PLANNER_RESPONSE', content: '已完成 report.docx', status: 'DONE', created_at: '2026-12-31T01:00:05Z' })
+    fs.writeFileSync(file, `${line1}\n${line2}\n`, 'utf8')
+
+    const first = parseDeliverableTurns(file)
+    assert.ok(first && first.turns.length === 1)
+    const afterFirst = getTranscriptCacheStats()
+    assert.equal(afterFirst.parsedMisses, 1)
+    assert.equal(afterFirst.parsedHits, 0)
+
+    const second = parseDeliverableTurns(file)
+    assert.ok(second && second.turns.length === 1)
+    const afterSecond = getTranscriptCacheStats()
+    assert.equal(afterSecond.parsedHits, 1)
+
+    // Append another turn (changes size) and verify cache invalidates cleanly
+    const line3 = JSON.stringify({ type: 'USER_INPUT', content: '再生成一份表', created_at: '2026-12-31T01:01:00Z' })
+    const line4 = JSON.stringify({ type: 'PLANNER_RESPONSE', content: '已完成 metrics.xlsx', status: 'DONE', created_at: '2026-12-31T01:01:05Z' })
+    fs.writeFileSync(file, `${line1}\n${line2}\n${line3}\n${line4}\n`, 'utf8')
+    const third = parseDeliverableTurns(file)
+    assert.ok(third && third.turns.length === 2)
+    assert.equal(getTranscriptCacheStats().parsedMisses, 2)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

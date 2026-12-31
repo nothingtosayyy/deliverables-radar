@@ -27,6 +27,7 @@ import { Citation } from '../vendor/citation.mjs'
 import type { ReactNode } from 'react'
 import type {
   CardSize,
+  DeliverableCategory,
   DeliverablesSnapshot,
   DeliverableViewItem,
   FilenameClickMode,
@@ -44,10 +45,41 @@ import {
   resolveLang,
   type LangStrings
 } from './i18n'
+import {
+  ICON_AGENTS,
+  ICON_APPEARANCE,
+  ICON_ARROW_LEFT,
+  ICON_CHEVRON_DOWN,
+  ICON_CHEVRON_RIGHT,
+  ICON_CHEVRONS_DOWN,
+  ICON_CHEVRONS_UP,
+  ICON_CLOSE,
+  ICON_CONTENT,
+  ICON_COPY,
+  ICON_EYE_OFF,
+  ICON_FOLDER,
+  ICON_GITHUB,
+  ICON_INFO,
+  ICON_INTERACTION,
+  ICON_LOCATE,
+  ICON_OPEN_EXTERNAL,
+  ICON_OPEN_ORCA,
+  ICON_OTHER,
+  ICON_PIN,
+  ICON_PIN_FILLED,
+  ICON_REFRESH
+} from './icons'
+import {
+  filterItems,
+  formatRelative,
+  getOrcaThemeMode,
+  matchClipboardItem,
+  readClipboardText
+} from './helpers'
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.56'
+const PLUGIN_VERSION = '0.1.57'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -74,192 +106,7 @@ const AGENT_INTEGRATIONS: Array<{
 const CORE_INTEGRATIONS = AGENT_INTEGRATIONS.filter((agent) => agent.tier === 'core')
 const EXPERIMENTAL_INTEGRATIONS = AGENT_INTEGRATIONS.filter((agent) => agent.tier !== 'core')
 
-function makeIcon(paths: Array<{ tag: string; attrs: Record<string, string> }>) {
-  return h(
-    'svg',
-    {
-      width: 14,
-      height: 14,
-      viewBox: '0 0 24 24',
-      fill: 'none',
-      stroke: 'currentColor',
-      strokeWidth: 2,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-      'aria-hidden': 'true'
-    },
-    ...paths.map((p, idx) => h(p.tag, { key: idx, ...p.attrs }))
-  )
-}
-
-const ICON_OPEN_EXTERNAL = makeIcon([
-  { tag: 'path', attrs: { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' } },
-  { tag: 'polyline', attrs: { points: '15 3 21 3 21 9' } },
-  { tag: 'line', attrs: { x1: '10', y1: '14', x2: '21', y2: '3' } }
-])
-
-const ICON_OPEN_ORCA = makeIcon([
-  { tag: 'rect', attrs: { x: '2', y: '4', width: '20', height: '16', rx: '2' } },
-  { tag: 'line', attrs: { x1: '2', y1: '9', x2: '22', y2: '9' } },
-  { tag: 'line', attrs: { x1: '6', y1: '6.5', x2: '6.01', y2: '6.5' } },
-  { tag: 'line', attrs: { x1: '10', y1: '6.5', x2: '10.01', y2: '6.5' } }
-])
-
-const ICON_FOLDER = makeIcon([
-  { tag: 'path', attrs: { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' } }
-])
-
-const ICON_COPY = makeIcon([
-  { tag: 'rect', attrs: { x: '9', y: '9', width: '13', height: '13', rx: '2' } },
-  { tag: 'path', attrs: { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' } }
-])
-
-const ICON_REFRESH = makeIcon([
-  { tag: 'polyline', attrs: { points: '23 4 23 10 17 10' } },
-  { tag: 'path', attrs: { d: 'M20.49 15a9 9 0 1 1-2.12-9.36L23 10' } }
-])
-
-const ICON_LOCATE = makeIcon([
-  { tag: 'circle', attrs: { cx: '12', cy: '12', r: '3' } },
-  { tag: 'path', attrs: { d: 'M12 2v3M12 19v3M2 12h3M19 12h3' } }
-])
-
-const ICON_CHEVRON_DOWN = makeIcon([
-  { tag: 'polyline', attrs: { points: '6 9 12 15 18 9' } }
-])
-
-const ICON_CHEVRON_RIGHT = makeIcon([
-  { tag: 'polyline', attrs: { points: '9 18 15 12 9 6' } }
-])
-
-const ICON_INFO = makeIcon([
-  { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
-  { tag: 'line', attrs: { x1: '12', y1: '16', x2: '12', y2: '12' } },
-  { tag: 'line', attrs: { x1: '12', y1: '8', x2: '12.01', y2: '8' } }
-])
-
-const ICON_CLOSE = makeIcon([
-  { tag: 'line', attrs: { x1: '18', y1: '6', x2: '6', y2: '18' } },
-  { tag: 'line', attrs: { x1: '6', y1: '6', x2: '18', y2: '18' } }
-])
-
-const ICON_EYE_OFF = makeIcon([
-  { tag: 'path', attrs: { d: 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94' } },
-  { tag: 'path', attrs: { d: 'M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19' } },
-  { tag: 'line', attrs: { x1: '1', y1: '1', x2: '23', y2: '23' } }
-])
-
-const ICON_CHEVRONS_DOWN = makeIcon([
-  { tag: 'polyline', attrs: { points: '7 6 12 11 17 6' } },
-  { tag: 'polyline', attrs: { points: '7 13 12 18 17 13' } }
-])
-
-const ICON_CHEVRONS_UP = makeIcon([
-  { tag: 'polyline', attrs: { points: '17 11 12 6 7 11' } },
-  { tag: 'polyline', attrs: { points: '17 18 12 13 7 18' } }
-])
-
-const ICON_ARROW_LEFT = makeIcon([
-  { tag: 'line', attrs: { x1: '19', y1: '12', x2: '5', y2: '12' } },
-  { tag: 'polyline', attrs: { points: '12 19 5 12 12 5' } }
-])
-
-const ICON_APPEARANCE = makeIcon([
-  { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },
-  { tag: 'line', attrs: { x1: '12', y1: '2', x2: '12', y2: '4' } },
-  { tag: 'line', attrs: { x1: '12', y1: '20', x2: '12', y2: '22' } },
-  { tag: 'line', attrs: { x1: '4.93', y1: '4.93', x2: '6.34', y2: '6.34' } },
-  { tag: 'line', attrs: { x1: '17.66', y1: '17.66', x2: '19.07', y2: '19.07' } },
-  { tag: 'line', attrs: { x1: '2', y1: '12', x2: '4', y2: '12' } },
-  { tag: 'line', attrs: { x1: '20', y1: '12', x2: '22', y2: '12' } }
-])
-
-const ICON_INTERACTION = makeIcon([
-  { tag: 'path', attrs: { d: 'M4 4l7 17 2.5-7.5L21 11z' } },
-  { tag: 'line', attrs: { x1: '13.5', y1: '13.5', x2: '19', y2: '19' } }
-])
-
-const ICON_CONTENT = makeIcon([
-  { tag: 'line', attrs: { x1: '8', y1: '6', x2: '21', y2: '6' } },
-  { tag: 'line', attrs: { x1: '8', y1: '12', x2: '21', y2: '12' } },
-  { tag: 'line', attrs: { x1: '8', y1: '18', x2: '21', y2: '18' } },
-  { tag: 'line', attrs: { x1: '3', y1: '6', x2: '3.01', y2: '6' } },
-  { tag: 'line', attrs: { x1: '3', y1: '12', x2: '3.01', y2: '12' } },
-  { tag: 'line', attrs: { x1: '3', y1: '18', x2: '3.01', y2: '18' } }
-])
-
-const ICON_AGENTS = makeIcon([
-  { tag: 'rect', attrs: { x: '4', y: '6', width: '16', height: '12', rx: '2' } },
-  { tag: 'line', attrs: { x1: '9', y1: '11', x2: '9.01', y2: '11' } },
-  { tag: 'line', attrs: { x1: '15', y1: '11', x2: '15.01', y2: '11' } },
-  { tag: 'line', attrs: { x1: '9', y1: '15', x2: '15', y2: '15' } },
-  { tag: 'line', attrs: { x1: '12', y1: '3', x2: '12', y2: '6' } }
-])
-
-const ICON_OTHER = makeIcon([
-  { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
-  { tag: 'line', attrs: { x1: '12', y1: '8', x2: '12.01', y2: '8' } },
-  { tag: 'line', attrs: { x1: '12', y1: '12', x2: '12', y2: '16' } }
-])
-
 type SettingsPage = 'appearance' | 'interaction' | 'content' | 'agents' | 'other'
-
-const ICON_GITHUB = h(
-  'svg',
-  {
-    width: 14,
-    height: 14,
-    viewBox: '0 0 24 24',
-    fill: 'currentColor',
-    'aria-hidden': 'true'
-  },
-  h('path', {
-    d: 'M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.41-5.26 5.69.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A10.52 10.52 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z'
-  })
-)
-
-function getOrcaThemeMode(): 'light' | 'dark' {
-  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
-}
-
-function formatRelative(ms: number, t: LangStrings): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
-  if (diffSec < 60) return t.justNow
-  const mins = Math.floor(diffSec / 60)
-  if (mins < 60) return t.minsAgo(mins)
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return t.hoursAgo(hours)
-  return t.daysAgo(Math.floor(hours / 24))
-}
-
-function filterItems(items: DeliverableViewItem[], query: string): DeliverableViewItem[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(
-    (item) =>
-      item.name.toLowerCase().includes(q) ||
-      item.relPath.toLowerCase().includes(q) ||
-      item.summary.toLowerCase().includes(q)
-  )
-}
-
-function matchClipboardItem(items: DeliverableViewItem[], clip: string): DeliverableViewItem | undefined {  const normClip = clip.replace(/\\/g, '/').toLowerCase()
-  return items.find((item) => {
-    const abs = item.absPath.replace(/\\/g, '/').toLowerCase()
-    const rel = item.relPath.replace(/\\/g, '/').toLowerCase()
-    const name = item.name.toLowerCase()
-    return abs === normClip || rel === normClip || name === normClip || normClip.endsWith(`/${name}`)
-  })
-}
-
-async function readClipboardText(): Promise<string> {
-  try {
-    if (navigator.clipboard?.readText) return (await navigator.clipboard.readText()).trim()
-  } catch {
-    // clipboard permission may require focus or a user gesture
-  }
-  return ''
-}
 
 function sigOf(snap: DeliverablesSnapshot | null): string {
   if (!snap) return ''
@@ -278,6 +125,8 @@ function App() {
   const [activeTab, setActiveTab] = useState<string>('files')
   const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null)
   const [query, setQuery] = useState<string>('')
+  const [category, setCategory] = useState<DeliverableCategory>('all')
+  const [pinnedCollapsed, setPinnedCollapsed] = useState<boolean>(false)
   const [guideDismissed, setGuideDismissed] = useState<boolean>(true)
   const [toast, setToast] = useState<{ text: string; status: 'success' | 'info' | 'error' } | null>(null)
   const [isNarrow, setIsNarrow] = useState<boolean>(() => window.innerWidth <= NARROW_BREAKPOINT_PX)
@@ -761,6 +610,35 @@ function App() {
     [formatIgnoredLabel, notify, refresh, t]
   )
 
+  const togglePinItem = useCallback(
+    async (item: DeliverableViewItem) => {
+      try {
+        const res = (await window.orca.plugin.request('deliverables.togglePin', {
+          absPath: item.absPath,
+          pinned: !item.pinned
+        })) as { ok: boolean; pinned: boolean }
+        if (res.ok) {
+          notify(res.pinned ? t.pinnedToast(item.name) : t.unpinnedToast(item.name))
+          await refresh()
+        } else {
+          notify(t.actionFailed, 'error')
+        }
+      } catch {
+        notify(t.actionFailed, 'error')
+      }
+    },
+    [notify, refresh, t]
+  )
+
+  const markBotSeen = useCallback(async () => {
+    try {
+      const res = (await window.orca.plugin.request('deliverables.markSeen', {})) as { ok: boolean }
+      if (res.ok) await refresh()
+    } catch {
+      notify(t.actionFailed, 'error')
+    }
+  }, [notify, refresh, t])
+
   const locateFromClipboardOrCurrent = useCallback(async () => {
     if (!snapshot) return
     const allItems = [
@@ -858,21 +736,25 @@ function App() {
   const cardButtonLabel = cardButtonMode === 'orca' ? t.openInOrca : t.openInDefault
   const cardButtonIcon = cardButtonMode === 'orca' ? ICON_OPEN_ORCA : ICON_OPEN_EXTERNAL
 
+  const pinnedItems = useMemo(
+    () => (snapshot ? filterItems(snapshot.pinnedDeliverables || [], query, category) : []),
+    [snapshot, query, category]
+  )
   const currentItems = useMemo(
-    () => (snapshot ? filterItems(snapshot.deliverables || [], query) : []),
-    [snapshot, query]
+    () => (snapshot ? filterItems(snapshot.deliverables || [], query, category) : []),
+    [snapshot, query, category]
   )
   const historyItems = useMemo(
-    () => (snapshot ? filterItems(snapshot.historyDeliverables || [], query) : []),
-    [snapshot, query]
+    () => (snapshot ? filterItems(snapshot.historyDeliverables || [], query, category) : []),
+    [snapshot, query, category]
   )
-  const hasSearchQuery = Boolean(query.trim())
+  const hasSearchQuery = Boolean(query.trim()) || category !== 'all'
   const historyGroups = useMemo<HistoryTurnGroup[]>(() => {
     if (!snapshot) return []
     const rawGroups = snapshot.historyGroups
     if (rawGroups && rawGroups.length > 0) {
       return rawGroups
-        .map((group) => ({ ...group, items: filterItems(group.items || [], query) }))
+        .map((group) => ({ ...group, items: filterItems(group.items || [], query, category) }))
         .filter((group) => group.items.length > 0)
     }
     if (historyItems.length === 0) return []
@@ -885,7 +767,7 @@ function App() {
         items: historyItems
       }
     ]
-  }, [historyItems, query, snapshot])
+  }, [category, historyItems, query, snapshot])
   const effectiveHistoryCollapsed = hasSearchQuery ? false : historyCollapsed
   const cardSize: CardSize =
     snapshot?.settings?.cardSize === 'compact' || snapshot?.settings?.cardSize === 'large'
@@ -922,11 +804,11 @@ function App() {
   const topItems = currentItems
   const olderHistoryItems = historyItems
   const others = useMemo(
-    () => (snapshot ? filterItems(snapshot.others || [], query) : []),
-    [snapshot, query]
+    () => (snapshot ? filterItems(snapshot.others || [], query, category) : []),
+    [snapshot, query, category]
   )
 
-  const renderFileCard = (item: DeliverableViewItem, sectionKind: 'current' | 'history' | 'other') => {
+  const renderFileCard = (item: DeliverableViewItem, sectionKind: 'pinned' | 'current' | 'history' | 'other') => {
     const svgMarkup = snapshot?.icons?.[item.iconKey] || ''
     const isLocated = locatedPaths.includes(item.absPath)
     const isOpeningBtn =
@@ -936,7 +818,7 @@ function App() {
     const roleText = t.roleMap[item.roleKey] || item.roleLabel
 
     const cardClass = [
-      sectionKind === 'current' ? 'dr-card-float' : 'dr-card-flat',
+      sectionKind === 'current' || sectionKind === 'pinned' ? 'dr-card-float' : 'dr-card-flat',
       item.missing ? 'dr-card-missing' : '',
       isLocated ? 'dr-card-located' : ''
     ]
@@ -1013,6 +895,17 @@ function App() {
                 }),
                 sectionKind !== 'other'
                   ? h(Button, {
+                      label: item.pinned ? t.unpinDeliverable : t.pinDeliverable,
+                      tooltip: item.pinned ? t.unpinDeliverable : t.pinDeliverable,
+                      icon: item.pinned ? ICON_PIN_FILLED : ICON_PIN,
+                      isIconOnly: true,
+                      variant: 'ghost',
+                      size: 'sm',
+                      onClick: () => void togglePinItem(item)
+                    })
+                  : null,
+                sectionKind !== 'other'
+                  ? h(Button, {
                       label: t.ignoreDeliverable,
                       tooltip: t.ignoreDeliverable,
                       icon: ICON_EYE_OFF,
@@ -1060,6 +953,7 @@ function App() {
                   h(
                     'div',
                     { className: 'dr-meta-line' },
+                    item.isNew ? h(Badge, { variant: 'blue', label: t.botNewBadge }) : null,
                     sectionKind === 'other' ? h(Badge, { variant: 'neutral', label: roleText }) : null,
                     h(
                       'button',
@@ -1113,15 +1007,28 @@ function App() {
                   ? h(
                       'div',
                       { className: 'dr-ignore-btn' },
-                      h(Button, {
-                        label: t.ignoreDeliverable,
-                        tooltip: t.ignoreDeliverable,
-                        icon: ICON_EYE_OFF,
-                        isIconOnly: true,
-                        variant: 'ghost',
-                        size: 'sm',
-                        onClick: () => void ignoreItem(item)
-                      })
+                      h(
+                        HStack,
+                        { gap: 0.5, align: 'center' },
+                        h(Button, {
+                          label: item.pinned ? t.unpinDeliverable : t.pinDeliverable,
+                          tooltip: item.pinned ? t.unpinDeliverable : t.pinDeliverable,
+                          icon: item.pinned ? ICON_PIN_FILLED : ICON_PIN,
+                          isIconOnly: true,
+                          variant: 'ghost',
+                          size: 'sm',
+                          onClick: () => void togglePinItem(item)
+                        }),
+                        h(Button, {
+                          label: t.ignoreDeliverable,
+                          tooltip: t.ignoreDeliverable,
+                          icon: ICON_EYE_OFF,
+                          isIconOnly: true,
+                          variant: 'ghost',
+                          size: 'sm',
+                          onClick: () => void ignoreItem(item)
+                        })
+                      )
                     )
                   : null
               )
@@ -1181,7 +1088,7 @@ function App() {
   }
 
   const hasAnyDeliverables =
-    currentItems.length > 0 || historyItems.length > 0 || others.length > 0
+    pinnedItems.length > 0 || currentItems.length > 0 || historyItems.length > 0 || others.length > 0
 
   return h(
     Theme,
@@ -1371,6 +1278,44 @@ function App() {
                       placeholder: t.searchPlaceholder,
                       onChange: handleSearchChange
                     }),
+                    h(
+                      'div',
+                      { className: 'dr-cat-bar', role: 'group', 'aria-label': t.searchLabel },
+                      ...(
+                        [
+                          { id: 'all', label: t.catAll },
+                          { id: 'doc', label: t.catDoc },
+                          { id: 'sheet', label: t.catSheet },
+                          { id: 'visual', label: t.catVisual },
+                          { id: 'code', label: t.catCode }
+                        ] as Array<{ id: DeliverableCategory; label: string }>
+                      ).map((cat) =>
+                        h(
+                          'button',
+                          {
+                            key: cat.id,
+                            type: 'button',
+                            className: `dr-cat-chip${category === cat.id ? ' is-active' : ''}`,
+                            'aria-pressed': category === cat.id,
+                            onClick: () => setCategory(cat.id)
+                          },
+                          cat.label
+                        )
+                      )
+                    ),
+                    snapshot?.isBotWorkspace && (snapshot.newCount || 0) > 0
+                      ? h(
+                          'div',
+                          { className: 'dr-bot-new-bar' },
+                          h(Text, { type: 'supporting', size: 'xsm', weight: 'bold' }, t.botNewBanner(snapshot.newCount || 0)),
+                          h(Button, {
+                            label: t.markAllSeen,
+                            variant: 'ghost',
+                            size: 'sm',
+                            onClick: () => void markBotSeen()
+                          })
+                        )
+                      : null,
                     !hasAnyDeliverables
                   ? h(EmptyState, {
                       title: t.emptyTitle,
@@ -1380,6 +1325,34 @@ function App() {
                   : h(
                       VStack,
                       { gap: 3 },
+                      pinnedItems.length > 0
+                        ? h(
+                            VStack,
+                            { gap: 2 },
+                            h(
+                              'div',
+                              { className: 'dr-group-head' },
+                              h(
+                                'div',
+                                { className: 'dr-group-left' },
+                                h(Text, { type: 'label', size: 'sm', weight: 'bold' }, t.secPinned),
+                                h(Badge, { variant: 'blue', label: String(pinnedItems.length) })
+                              ),
+                              h(Button, {
+                                label: pinnedCollapsed ? t.expandTip : t.collapseTip,
+                                tooltip: pinnedCollapsed ? t.expandTip : t.collapseTip,
+                                icon: pinnedCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN,
+                                isIconOnly: true,
+                                variant: 'ghost',
+                                size: 'sm',
+                                'aria-expanded': !pinnedCollapsed,
+                                onClick: () => setPinnedCollapsed((prev) => !prev)
+                              } as Parameters<typeof Button>[0])
+                            ),
+                            ...(pinnedCollapsed ? [] : pinnedItems.map((item) => renderFileCard(item, 'pinned'))),
+                            h(Divider, {})
+                          )
+                        : null,
                       h(
                         VStack,
                         { gap: 2 },

@@ -1,6 +1,9 @@
 import type { CandidateFile } from './classifier.mjs'
 
+export function isBotWorkspace(workspacePath: string | null | undefined): boolean
 export function getDefaultSessionRoots(): string[]
+export function getTranscriptCacheStats(): { rawHits: number; rawMisses: number; parsedHits: number; parsedMisses: number; rawSize: number; parsedSize: number }
+export function clearTranscriptParseCache(): void
 export function normalizePathKey(p: string): string
 export function extractCleanUserPrompt(raw: string): string
 export function extractFileTokensFromText(text: string): string[]
