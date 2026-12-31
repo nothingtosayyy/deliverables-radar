@@ -28,7 +28,7 @@ export function parseDeliverableTurns(
 ): { inProgress: boolean; turns: DeliverableTurnSummary[] } | null
 export function parseLatestDeliverableTurn(
   transcriptPath: string,
-  options?: { onlyCompletedTurns?: boolean }
+  options?: { onlyCompletedTurns?: boolean; currentTurnOnly?: boolean }
 ): {
   userPrompt: string
   turnStartedAtMs: number
@@ -59,7 +59,9 @@ export function collectCandidateFiles(params: {
   sessionRoots?: string[]
   scanAgySessions?: boolean
   onlyCompletedTurns?: boolean
+  currentTurnOnly?: boolean
   includeWorkspaceRecent?: boolean
+  allowWorkspaceFallback?: boolean
   extraExcludes?: string[]
   recentWindowHours?: number
   home?: string

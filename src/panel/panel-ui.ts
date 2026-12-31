@@ -47,7 +47,7 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.53'
+const PLUGIN_VERSION = '0.1.54'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -343,7 +343,8 @@ function App() {
       if (!el || !text) return
       cancelHideTooltip()
       const rect = el.getBoundingClientRect()
-      const maxWidth = Math.min(320, Math.max(180, window.innerWidth - 24))
+      const viewportLimit = Math.max(120, window.innerWidth - 24)
+      const maxWidth = Math.min(320, viewportLimit)
       const left = Math.max(12, Math.min(rect.left, window.innerWidth - maxWidth - 12))
       const above = rect.bottom + 96 > window.innerHeight && rect.top > 100
       setActiveTooltip({
@@ -358,31 +359,15 @@ function App() {
     [cancelHideTooltip]
   )
 
-  useEffect(() => {
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        hideTooltipNow()
-        if (!aboutOpen) setSettingsPage(null)
-      }
-    }
-    const onScroll = () => hideTooltipNow()
-    window.addEventListener('keydown', onKeyDown)
-    document.addEventListener('scroll', onScroll, true)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('scroll', onScroll, true)
-      cancelHideTooltip()
-    }
-  }, [aboutOpen, cancelHideTooltip, hideTooltipNow])
-
   const openAbout = useCallback(() => {
+    hideTooltipNow()
     if (aboutCloseTimerRef.current) {
       clearTimeout(aboutCloseTimerRef.current)
       aboutCloseTimerRef.current = null
     }
     setAboutClosing(false)
     setAboutOpen(true)
-  }, [])
+  }, [hideTooltipNow])
 
   const closeAbout = useCallback(() => {
     if (!aboutOpen || aboutClosing) return
@@ -394,6 +379,27 @@ function App() {
       setAboutClosing(false)
     }, 210)
   }, [aboutClosing, aboutOpen])
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        hideTooltipNow()
+        if (aboutOpen) closeAbout()
+        else setSettingsPage(null)
+      }
+    }
+    const onScroll = () => hideTooltipNow()
+    const onResize = () => hideTooltipNow()
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', onResize)
+    document.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', onResize)
+      document.removeEventListener('scroll', onScroll, true)
+      cancelHideTooltip()
+    }
+  }, [aboutOpen, cancelHideTooltip, closeAbout, hideTooltipNow])
 
   useEffect(() => {
     return () => {
@@ -784,7 +790,7 @@ function App() {
 
   useEffect(() => {
     const tryAutoLocate = async () => {
-      if (!snapshot) return
+      if (!snapshot || activeTab !== 'files' || aboutOpen) return
       const clip = await readClipboardText()
       if (!clip || clip === lastAutoClipRef.current) return
       const matched = matchClipboardItem(
@@ -816,7 +822,7 @@ function App() {
       window.removeEventListener('blur', resetDedupe)
       document.removeEventListener('pointerdown', onPointerDown, true)
     }
-  }, [notify, snapshot, t, triggerLocatePulse])
+  }, [aboutOpen, activeTab, notify, snapshot, t, triggerLocatePulse])
 
   const handleSearchChange = useCallback(
     (next: string) => {
@@ -1151,15 +1157,19 @@ function App() {
       width: '100%',
       value: isEnabled,
       onChange: async (checked: boolean) => {
-        const res = (await window.orca.plugin.request(
-          'deliverables.toggleAgentIntegration',
-          { agentId: agent.id, enable: checked }
-        )) as { ok: boolean; error?: string }
-        if (res.ok) {
-          notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
-          await refresh()
-        } else {
-          notify(res.error || 'Failed', 'error')
+        try {
+          const res = (await window.orca.plugin.request(
+            'deliverables.toggleAgentIntegration',
+            { agentId: agent.id, enable: checked }
+          )) as { ok: boolean; error?: string }
+          if (res.ok) {
+            notify(checked ? t.integrationOn(agent.label) : t.integrationOff(agent.label))
+            await refresh()
+          } else {
+            notify(res.error || t.actionFailed, 'error')
+          }
+        } catch (err) {
+          notify(err instanceof Error ? err.message : t.actionFailed, 'error')
         }
       }
     })
@@ -1238,6 +1248,7 @@ function App() {
           {
             value: activeTab,
             onChange: (value: string) => {
+              hideTooltipNow()
               setActiveTab(value)
               setSettingsPage(null)
               if (aboutCloseTimerRef.current) {
@@ -1313,16 +1324,20 @@ function App() {
                           variant: 'primary',
                           size: 'sm',
                           onClick: async () => {
-                            const disabled = snapshot.disabledAgent!
-                            const res = (await window.orca.plugin.request(
-                              'deliverables.toggleAgentIntegration',
-                              { agentId: disabled.id, enable: true }
-                            )) as { ok: boolean; error?: string }
-                            if (res.ok) {
-                              notify(t.integrationOn(disabled.label))
-                              await refresh()
-                            } else {
-                              notify(res.error || 'Failed', 'error')
+                            try {
+                              const disabled = snapshot.disabledAgent!
+                              const res = (await window.orca.plugin.request(
+                                'deliverables.toggleAgentIntegration',
+                                { agentId: disabled.id, enable: true }
+                              )) as { ok: boolean; error?: string }
+                              if (res.ok) {
+                                notify(t.integrationOn(disabled.label))
+                                await refresh()
+                              } else {
+                                notify(res.error || t.actionFailed, 'error')
+                              }
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : t.actionFailed, 'error')
                             }
                           }
                         })
@@ -1628,11 +1643,15 @@ function App() {
                           size: 'sm',
                           options: buildThemeOptions(t),
                           onChange: async (val: string) => {
-                            const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
-                            await window.orca.plugin.request('deliverables.updateSettings', {
-                              themeMode: nextMode
-                            })
-                            await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
+                            try {
+                              const nextMode = (val === 'light' || val === 'dark' ? val : 'auto') as PluginThemeMode
+                              await window.orca.plugin.request('deliverables.updateSettings', {
+                                themeMode: nextMode
+                              })
+                              await refresh({ modeOverride: nextMode === 'auto' ? orcaThemeMode : nextMode })
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : t.actionFailed, 'error')
+                            }
                           }
                         }),
                         h(Divider, {}),
@@ -1644,11 +1663,15 @@ function App() {
                           size: 'sm',
                           options: buildCardSizeOptions(t),
                           onChange: async (val: string) => {
-                            const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
-                            await window.orca.plugin.request('deliverables.updateSettings', {
-                              cardSize: nextSize
-                            })
-                            await refresh()
+                            try {
+                              const nextSize = (val === 'compact' || val === 'large' ? val : 'medium') as CardSize
+                              await window.orca.plugin.request('deliverables.updateSettings', {
+                                cardSize: nextSize
+                              })
+                              await refresh()
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : t.actionFailed, 'error')
+                            }
                           }
                         }),
                         h(Divider, {}),
@@ -1660,10 +1683,14 @@ function App() {
                           size: 'sm',
                           options: buildLanguageOptions(t),
                           onChange: async (val: string) => {
-                            await window.orca.plugin.request('deliverables.updateSettings', {
-                              language: val as PluginLanguage
-                            })
-                            await refresh()
+                            try {
+                              await window.orca.plugin.request('deliverables.updateSettings', {
+                                language: val as PluginLanguage
+                              })
+                              await refresh()
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : t.actionFailed, 'error')
+                            }
                           }
                         })
                       )
@@ -1690,10 +1717,14 @@ function App() {
                           { value: 'orca', label: t.optOpenOrca }
                         ],
                         onChange: async (val: string) => {
-                          await window.orca.plugin.request('deliverables.updateSettings', {
-                            filenameClickMode: val as FilenameClickMode
-                          })
-                          await refresh()
+                          try {
+                            await window.orca.plugin.request('deliverables.updateSettings', {
+                              filenameClickMode: val as FilenameClickMode
+                            })
+                            await refresh()
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : t.actionFailed, 'error')
+                          }
                         }
                       })
                     )
@@ -1701,6 +1732,14 @@ function App() {
                 }
 
                 if (settingsPage === 'content') {
+                  const chatMaxPresets = [3, 4, 5, 6, 8, 10]
+                  const chatMaxOptions = [
+                    ...(chatMaxVal > 0 && !chatMaxPresets.includes(chatMaxVal)
+                      ? [...chatMaxPresets, chatMaxVal].sort((a, b) => a - b)
+                      : chatMaxPresets
+                    ).map((n) => ({ value: String(n), label: String(n) })),
+                    { value: '0', label: t.optUnlimited }
+                  ]
                   return h(
                     'div',
                     { className: 'dr-subpage' },
@@ -1719,10 +1758,14 @@ function App() {
                           width: '100%',
                           value: snapshot?.settings?.filterProcessDeliverables !== false,
                           onChange: async (checked: boolean) => {
-                            await window.orca.plugin.request('deliverables.updateSettings', {
-                              filterProcessDeliverables: checked
-                            })
-                            await refresh()
+                            try {
+                              await window.orca.plugin.request('deliverables.updateSettings', {
+                                filterProcessDeliverables: checked
+                              })
+                              await refresh()
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : t.actionFailed, 'error')
+                            }
                           }
                         }),
                         h(Divider, {}),
@@ -1732,17 +1775,18 @@ function App() {
                           value: String(chatMaxVal),
                           width: '100%',
                           size: 'sm',
-                          options: [
-                            ...[3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) })),
-                            { value: '0', label: t.optUnlimited }
-                          ],
+                          options: chatMaxOptions,
                           onChange: async (val: string) => {
                             const parsed = Number(val)
                             if (!Number.isFinite(parsed)) return
-                            await window.orca.plugin.request('deliverables.updateSettings', {
-                              chatCardMaxItems: parsed
-                            })
-                            await refresh()
+                            try {
+                              await window.orca.plugin.request('deliverables.updateSettings', {
+                                chatCardMaxItems: parsed
+                              })
+                              await refresh()
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : t.actionFailed, 'error')
+                            }
                           }
                         }),
                         h(Divider, {}),

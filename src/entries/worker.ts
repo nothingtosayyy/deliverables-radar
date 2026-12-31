@@ -434,7 +434,7 @@ function readWorkspaceIndex(workspacePath: string): DeliverablesSnapshot | null 
 
 function isInsideDir(baseDir: string, targetPath: string): boolean {
   const rel = path.relative(baseDir, targetPath)
-  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 function isInsideWorkspace(workspacePath: string | null, absPath: string): boolean {
@@ -655,7 +655,26 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!snapshot.stale && snapshot.generation === scanGeneration) orca.panels.post('deliverables.updated', snapshot)
   }
   let lastThemeMode: 'light' | 'dark' = 'dark'
+  const MAX_CONFIRMED_CACHE = 24
   const confirmedByWorkspace = new Map<string, { snapshot: DeliverablesSnapshot; signature: string }>()
+  function setConfirmedCache(key: string, entry: { snapshot: DeliverablesSnapshot; signature: string }) {
+    if (confirmedByWorkspace.has(key)) confirmedByWorkspace.delete(key)
+    confirmedByWorkspace.set(key, entry)
+    while (confirmedByWorkspace.size > MAX_CONFIRMED_CACHE) {
+      const oldest = confirmedByWorkspace.keys().next().value
+      if (oldest === undefined) break
+      confirmedByWorkspace.delete(oldest)
+    }
+  }
+  let internalSettingsWriteDepth = 0
+  async function withInternalSettingsWrite<T>(fn: () => Promise<T>): Promise<T> {
+    internalSettingsWriteDepth += 1
+    try {
+      return await fn()
+    } finally {
+      internalSettingsWriteDepth = Math.max(0, internalSettingsWriteDepth - 1)
+    }
+  }
   let cachedPollWorkspaceId: string | null = null
   let watchedWorkspaceId: string | null = null
   let watchedSignature = ''
@@ -689,22 +708,45 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   }
 
-  function syncGlobalPrefs(settings: Pick<WorkerSettings, 'language' | 'themeMode' | 'chatCardMaxItems'>) {
-    const home = os.homedir()
-    const current = readGlobalPrefs(home)
-    if (
-      current.language !== settings.language ||
-      current.themeMode !== settings.themeMode ||
-      current.chatCardMaxItems !== settings.chatCardMaxItems
-    ) {
-      writeGlobalPrefs(
-        {
-          language: settings.language,
-          themeMode: settings.themeMode,
-          chatCardMaxItems: settings.chatCardMaxItems
-        },
-        home
-      )
+  function sameStringArray(a: string[], b: string[]): boolean {
+    if (a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) return false
+    }
+    return true
+  }
+
+  function syncGlobalPrefs(
+    settings: Pick<
+      WorkerSettings,
+      'language' | 'themeMode' | 'chatCardMaxItems' | 'extraExcludedGlobs' | 'filterProcessDeliverables' | 'includeArchivedVersions'
+    >
+  ) {
+    try {
+      const home = os.homedir()
+      const current = readGlobalPrefs(home)
+      if (
+        current.language !== settings.language ||
+        current.themeMode !== settings.themeMode ||
+        current.chatCardMaxItems !== settings.chatCardMaxItems ||
+        !sameStringArray(current.extraExcludedGlobs || [], settings.extraExcludedGlobs || []) ||
+        current.filterProcessDeliverables !== settings.filterProcessDeliverables ||
+        current.includeArchivedVersions !== settings.includeArchivedVersions
+      ) {
+        writeGlobalPrefs(
+          {
+            language: settings.language,
+            themeMode: settings.themeMode,
+            chatCardMaxItems: settings.chatCardMaxItems,
+            extraExcludedGlobs: settings.extraExcludedGlobs,
+            filterProcessDeliverables: settings.filterProcessDeliverables,
+            includeArchivedVersions: settings.includeArchivedVersions
+          },
+          home
+        )
+      }
+    } catch {
+      // Never let a corrupted/read-only prefs.json break workspace scanning.
     }
   }
   const busyWorkspaces = new Set<string>()
@@ -731,7 +773,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     const generation = ++scanGeneration
     async function finish(snapshot: DeliverablesSnapshot, persist = false): Promise<DeliverablesSnapshot> {
       const current = getActiveSessionInfo(snapshot.workspaceId, { home: os.homedir(), bypassCache: true })
-      if (generation !== scanGeneration || (current?.key || '') !== (snapshot.sessionSignature || '')) {
+      const signatureMismatch =
+        Boolean(snapshot.workspacePath) &&
+        (current?.key || '') !== (snapshot.sessionSignature || '')
+      if (generation !== scanGeneration || signatureMismatch) {
         return { ...snapshot, generation, workerId, stale: true }
       }
       snapshot = { ...snapshot, generation, workerId }
@@ -739,7 +784,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       cachedPollWorkspaceId = snapshot.workspaceId
       if (persist && snapshot.workspacePath) {
         const key = `${snapshot.workspaceId || snapshot.workspacePath}|${snapshot.sessionSignature || ''}`
-        confirmedByWorkspace.set(key, { snapshot, signature: computeDeliverablesSignature(snapshot.deliverables, snapshot.historyDeliverables) })
+        setConfirmedCache(key, { snapshot, signature: computeDeliverablesSignature(snapshot.deliverables, snapshot.historyDeliverables) })
         writeWorkspaceIndex(snapshot.workspacePath, snapshot)
       }
       await updateStatusBar(snapshot)
@@ -765,6 +810,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const integration = await getHostIntegrationStatus(settings.agentEnabled)
 
     if (!target.workspacePath || !fs.existsSync(target.workspacePath)) {
+      const emptyActiveSession = getActiveSessionInfo(target.workspaceId, { home: os.homedir(), bypassCache: true })
       const empty: DeliverablesSnapshot = {
         workspaceId: target.workspaceId,
         workspaceName: target.workspaceName,
@@ -782,7 +828,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         settings: panelSettings,
         integration,
         updatedAtMs: Date.now(),
-        sessionSignature: ''
+        sessionSignature: emptyActiveSession?.key || ''
       }
       return finish(empty)
     }
@@ -1065,7 +1111,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     errorCode?: OpenErrorCode
   }> {
     const requestedSurface: 'orca' | 'system' | 'reveal' =
-      input.mode === 'reveal' ? 'reveal' : input.mode === 'system' ? 'system' : 'orca'
+      input?.mode === 'reveal' ? 'reveal' : input?.mode === 'system' ? 'system' : 'orca'
+    if (typeof input?.absPath !== 'string' || !input.absPath.trim()) {
+      return {
+        ok: false,
+        openedWith: requestedSurface,
+        errorCode: 'file_missing',
+        message: '无效的文件路径'
+      }
+    }
     const absPath = path.resolve(input.absPath)
     if (!fs.existsSync(absPath)) {
       return {
@@ -1183,28 +1237,38 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('deliverables.updateSettings', async (input) => {
-    for (const [key, val] of Object.entries(input || {})) {
-      if (val !== undefined) {
-        await orca.settings.set(key, val as import('orca/worker').JsonValue)
+    await withInternalSettingsWrite(async () => {
+      for (const [key, val] of Object.entries(input || {})) {
+        if (val !== undefined) {
+          await orca.settings.set(key, val as import('orca/worker').JsonValue)
+        }
       }
-    }
+    })
     if (
       typeof input?.language === 'string' ||
       typeof input?.themeMode === 'string' ||
-      typeof input?.chatCardMaxItems === 'number'
+      typeof input?.chatCardMaxItems === 'number' ||
+      typeof input?.filterProcessDeliverables === 'boolean'
     ) {
-      writeGlobalPrefs(
-        {
-          ...(typeof input?.language === 'string' ? { language: input.language } : {}),
-          ...(input?.themeMode === 'auto' || input?.themeMode === 'light' || input?.themeMode === 'dark'
-            ? { themeMode: input.themeMode }
-            : {}),
-          ...(typeof input?.chatCardMaxItems === 'number'
-            ? { chatCardMaxItems: input.chatCardMaxItems }
-            : {})
-        },
-        os.homedir()
-      )
+      try {
+        writeGlobalPrefs(
+          {
+            ...(typeof input?.language === 'string' ? { language: input.language } : {}),
+            ...(input?.themeMode === 'auto' || input?.themeMode === 'light' || input?.themeMode === 'dark'
+              ? { themeMode: input.themeMode }
+              : {}),
+            ...(typeof input?.chatCardMaxItems === 'number'
+              ? { chatCardMaxItems: input.chatCardMaxItems }
+              : {}),
+            ...(typeof input?.filterProcessDeliverables === 'boolean'
+              ? { filterProcessDeliverables: input.filterProcessDeliverables }
+              : {})
+          },
+          os.homedir()
+        )
+      } catch {
+        // ignore prefs write failure
+      }
     }
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     postSnapshot(snap)
@@ -1230,8 +1294,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     const existing = Array.isArray((rawSettings as Record<string, unknown>).ignoredFiles)
       ? ((rawSettings as Record<string, unknown>).ignoredFiles as string[]).filter((p) => typeof p === 'string') : []
-    const nextList = currentSettings.extraExcludedGlobs.includes(rulePattern) ? existing : [...existing, rulePattern]
-    await orca.settings.set('ignoredFiles', nextList)
+    const alreadyIgnored =
+      process.platform === 'win32'
+        ? currentSettings.extraExcludedGlobs.some((p) => p.toLowerCase() === rulePattern.toLowerCase())
+        : currentSettings.extraExcludedGlobs.includes(rulePattern)
+    const nextList = alreadyIgnored ? existing : [...existing, rulePattern]
+    await withInternalSettingsWrite(async () => {
+      await orca.settings.set('ignoredFiles', nextList)
+    })
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     postSnapshot(snap)
     return { ok: true, ignoredPattern: rulePattern, settings: snap.settings }
@@ -1249,9 +1319,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     const raw = rawSettings as Record<string, unknown>
     const exact = Array.isArray(raw.ignoredFiles) ? raw.ignoredFiles.filter((p): p is string => typeof p === 'string') : []
-    await orca.settings.set('ignoredFiles', exact.filter((p) => p.toLowerCase() !== targetLower))
+    const nextExact = exact.filter((p) => p.toLowerCase() !== targetLower)
     const legacy = typeof raw.extraExcludedGlobs === 'string' ? raw.extraExcludedGlobs.split(',').map((p) => p.trim()).filter(Boolean) : []
-    await orca.settings.set('extraExcludedGlobs', legacy.filter((p) => p.toLowerCase() !== targetLower).join(', '))
+    const nextLegacy = legacy.filter((p) => p.toLowerCase() !== targetLower)
+    await withInternalSettingsWrite(async () => {
+      if (nextExact.length !== exact.length) {
+        await orca.settings.set('ignoredFiles', nextExact)
+      }
+      if (nextLegacy.length !== legacy.length) {
+        await orca.settings.set('extraExcludedGlobs', nextLegacy.join(', '))
+      }
+    })
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     postSnapshot(snap)
     return { ok: true, settings: snap.settings }
@@ -1278,7 +1356,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       for (const id of selected) nextMap[id] = enable
       writeGlobalPrefs({ language: settings.language, themeMode: settings.themeMode, chatCardMaxItems: settings.chatCardMaxItems, disabledAgents: enable ? (readGlobalPrefs(os.homedir()).disabledAgents || []).filter((id) => !selected.includes(id)) : [...KNOWN_INTEGRATION_AGENTS] }, os.homedir(), transaction)
       transaction.commit()
-      try { await orca.settings.set('agentEnabled', nextMap) }
+      try { await withInternalSettingsWrite(() => orca.settings.set('agentEnabled', nextMap)) }
       catch (error) {
         try { transaction.rollback() } catch (rollbackError) { throw new Error(`${String(error)}; rollback incomplete: ${String(rollbackError)}`) }
         throw error
@@ -1326,7 +1404,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         : [...prevDisabled, agentId]
       writeGlobalPrefs({ language: settings.language, themeMode: settings.themeMode, chatCardMaxItems: settings.chatCardMaxItems, disabledAgents: nextDisabled }, os.homedir(), transaction)
       transaction.commit()
-      try { await orca.settings.set('agentEnabled', nextMap) }
+      try { await withInternalSettingsWrite(() => orca.settings.set('agentEnabled', nextMap)) }
       catch (error) {
         try { transaction.rollback() } catch (rollbackError) { throw new Error(`${String(error)}; rollback incomplete: ${String(rollbackError)}`) }
         throw error
@@ -1350,15 +1428,14 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.events.on('agent.status.changed', async (ev) => {
     const state = String(ev.state || '').toLowerCase()
-    const wsId = ev.workspaceListId || ev.workspaceId || undefined
+    const eventIds = [ev.workspaceId, ev.workspaceListId].filter((id): id is string => Boolean(id))
     if (BUSY_AGENT_STATES.has(state)) {
-      if (wsId) busyWorkspaces.add(wsId)
+      for (const id of eventIds) busyWorkspaces.add(id)
       return
     }
     if (COMPLETED_AGENT_STATES.has(state)) {
-      if (wsId) busyWorkspaces.delete(wsId)
+      for (const id of eventIds) busyWorkspaces.delete(id)
       const current = await resolveWorkspaceTarget(orca)
-      const eventIds = [ev.workspaceId, ev.workspaceListId].filter((id): id is string => Boolean(id))
       if (eventIds.length > 0 && current.workspaceId && !eventIds.includes(current.workspaceId)) return
       const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: true })
       postSnapshot(snap)
@@ -1388,6 +1465,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.settings.onDidChange(async () => {
+    if (internalSettingsWriteDepth > 0) return
     const snap = await scanWorkspace(undefined, lastThemeMode, { forceRefresh: true, notifyOnDiff: false })
     postSnapshot(snap)
   })

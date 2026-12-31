@@ -176,16 +176,22 @@ export function isHardIgnoredPath(relPath, extraExcludes = [], absPath = '') {
   const ext = path.extname(base)
   if (HARD_IGNORE_EXTS.has(ext)) return true
   if (DOCX_INTERNAL_XML_RE.test(normalized)) return true
-  const normalizedAbs = absPath ? path.resolve(absPath).replace(/\\/g, '/').toLowerCase() : ''
+  const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin'
+  const normalizedAbs = absPath
+    ? (caseInsensitive
+      ? path.resolve(absPath).replace(/\\/g, '/').toLowerCase()
+      : path.resolve(absPath).replace(/\\/g, '/'))
+    : ''
   for (const pat of extraExcludes) {
-    const trimmed = String(pat || '').trim().toLowerCase()
-    if (!trimmed) continue
-    if (trimmed.startsWith('file:')) {
-      const targetAbs = trimmed.slice(5).replace(/\\/g, '/')
+    const rawTrimmed = String(pat || '').trim()
+    if (!rawTrimmed) continue
+    if (rawTrimmed.toLowerCase().startsWith('file:')) {
+      const targetRaw = rawTrimmed.slice(5).replace(/\\/g, '/')
+      const targetAbs = caseInsensitive ? targetRaw.toLowerCase() : targetRaw
       if (normalizedAbs && normalizedAbs === targetAbs) return true
       continue
     }
-    if (normalized.toLowerCase().includes(trimmed)) return true
+    if (normalized.toLowerCase().includes(rawTrimmed.toLowerCase())) return true
   }
   return false
 }
@@ -369,7 +375,8 @@ export function classifyAndRankDeliverables(candidates, options = {}) {
     if (!c || !c.absPath) continue
     const rel = c.relPath || c.name
     if (isHardIgnoredPath(rel, extraExcludes, c.absPath)) continue
-    const key = process.platform === 'win32' ? c.absPath.toLowerCase() : c.absPath
+    const normalizedKey = path.resolve(c.absPath).replace(/\\/g, '/')
+    const key = process.platform === 'win32' ? normalizedKey.toLowerCase() : normalizedKey
     const prev = unique.get(key)
     if (!prev) {
       unique.set(key, c)

@@ -68,7 +68,7 @@ export function discoverOpencodeCandidates(options = {}) {
   for (const dbInfo of listOpencodeDbs(home)) {
     let db = null
     try {
-      db = new sqlite.DatabaseSync(dbInfo.file, { readOnly: true })
+      db = new sqlite.DatabaseSync(dbInfo.file, { readOnly: true, timeout: 1000 })
       const tables = getSqliteTables(db)
       const seenIds = new Set()
       if (tables.has('session_v2')) {
@@ -176,13 +176,19 @@ export function parseOpencodeTranscript(transcriptPath) {
   const rest = transcriptPath.slice(SCHEME.length)
   const hashIdx = rest.lastIndexOf('#')
   if (hashIdx <= 0) return { ok: false }
-  const dbPath = decodeURIComponent(rest.slice(0, hashIdx))
-  const sessionId = decodeURIComponent(rest.slice(hashIdx + 1))
   const sqlite = loadSqlite()
   if (!sqlite) return { ok: false }
+  let dbPath = ''
+  let sessionId = ''
+  try {
+    dbPath = decodeURIComponent(rest.slice(0, hashIdx))
+    sessionId = decodeURIComponent(rest.slice(hashIdx + 1))
+  } catch {
+    return { ok: false }
+  }
   let db = null
   try {
-    db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
+    db = new sqlite.DatabaseSync(dbPath, { readOnly: true, timeout: 1000 })
     const tables = getSqliteTables(db)
     let messages = []
     let partStmt = null

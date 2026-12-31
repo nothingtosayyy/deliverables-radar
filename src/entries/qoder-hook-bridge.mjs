@@ -6,6 +6,7 @@ import { classifyAndRankDeliverables } from '../core/classifier.mjs'
 import { collectCandidateFiles } from '../core/collector.mjs'
 import { emitChatVisualCard } from '../core/card-html.mjs'
 import { getDeliverablesIndexDir, readGlobalPrefs } from '../core/hook-installer.mjs'
+import { getQoderCnConfigDir } from '../core/agents/integrations.mjs'
 
 function readStdin() {
   return new Promise((resolve) => {
@@ -96,16 +97,20 @@ async function main() {
     return
   }
 
-  const transcriptHint = String(input.transcript_path || input.transcriptPath || '').toLowerCase()
-  const prefs = readGlobalPrefs(os.homedir())
+  const transcriptHint = String(input.transcript_path || input.transcriptPath || '').replace(/\\/g, '/').toLowerCase()
+  const home = os.homedir()
+  const qoderCnNorm = path.resolve(getQoderCnConfigDir(home)).replace(/\\/g, '/').toLowerCase()
+  const prefs = readGlobalPrefs(home)
   const disabled = new Set(prefs.disabledAgents || [])
-  const inferredAgent = transcriptHint.includes('.qoder-cn')
-    ? 'qoder-cn'
-    : transcriptHint.includes('.qoder')
-      ? 'qoder'
-      : transcriptHint.includes('.claude')
-        ? 'claude'
-        : ''
+  const inferredAgent =
+    (qoderCnNorm && (transcriptHint === qoderCnNorm || transcriptHint.startsWith(`${qoderCnNorm}/`))) ||
+    transcriptHint.includes('.qoder-cn')
+      ? 'qoder-cn'
+      : transcriptHint.includes('.qoder')
+        ? 'qoder'
+        : transcriptHint.includes('.claude')
+          ? 'claude'
+          : ''
   if (inferredAgent && disabled.has(inferredAgent)) {
     process.stdout.write('{}')
     return
@@ -134,18 +139,35 @@ async function main() {
     return
   }
 
+  const extraExcludes = Array.isArray(prefs.extraExcludedGlobs) ? prefs.extraExcludedGlobs : []
   const collected = collectCandidateFiles({
     workspacePath,
     userPrompt: input.lastUserInput || input.prompt || '',
     scanAgySessions: true,
     includeWorkspaceRecent: false,
+    allowWorkspaceFallback: false,
+    currentTurnOnly: true,
+    extraExcludes,
     transcriptPath
   })
-  const ranked = classifyAndRankDeliverables(collected.candidates, {
-    userPrompt: collected.userPrompt || input.lastUserInput || input.prompt || ''
+  const activeWriteCandidates = collected.candidates.filter(
+    (c) => !c.fromWorkspaceFallback && (c.fromToolWrite || c.fromCommand)
+  )
+  if (activeWriteCandidates.length === 0) {
+    process.stdout.write('{}')
+    return
+  }
+  const ranked = classifyAndRankDeliverables(activeWriteCandidates, {
+    userPrompt: collected.userPrompt || input.lastUserInput || input.prompt || '',
+    extraExcludes,
+    includeArchivedVersions: prefs.includeArchivedVersions === true
   })
-  const primaries = ranked.items.filter((x) => x.tier === 'primary')
-  const suppressed = ranked.items.filter((x) => x.tier !== 'primary')
+  const primaries = prefs.filterProcessDeliverables === false
+    ? ranked.items
+    : ranked.items.filter((x) => x.tier === 'primary')
+  const suppressed = prefs.filterProcessDeliverables === false
+    ? []
+    : ranked.items.filter((x) => x.tier !== 'primary')
   if (primaries.length === 0) {
     process.stdout.write('{}')
     return

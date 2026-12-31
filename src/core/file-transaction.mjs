@@ -53,10 +53,14 @@ export class FileTransaction {
     this.pending.set(file, Buffer.from(content))
   }
 
-  remove(file) {
+  remove(file, backup = true) {
     if (!this.exists(file)) return
     const original = this.capture(file)
-    if (original) this.write(`${file}.bak-deliverables`, original.content, false)
+    if (!original) {
+      this.pending.delete(file)
+      return
+    }
+    if (backup) this.write(`${file}.bak-deliverables`, original.content, false)
     this.pending.set(file, null)
   }
 

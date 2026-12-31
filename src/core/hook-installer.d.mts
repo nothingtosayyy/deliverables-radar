@@ -7,6 +7,9 @@ export interface GlobalPrefs {
   language: string
   themeMode: 'auto' | 'light' | 'dark'
   chatCardMaxItems: number
+  extraExcludedGlobs: string[]
+  filterProcessDeliverables: boolean
+  includeArchivedVersions: boolean
 }
 
 export function getGeminiConfigDir(homeDir?: string): string

@@ -8,8 +8,10 @@ import { discoverOpencodeCandidates, parseOpencodeTranscript } from './agents/op
 
 const PATH_OR_FILE_EXT_RE = /(?:[A-Za-z]:[\\/][^\s"'`<>|*?()[\]]+|(?:[\w.\-\u4e00-\u9fa5]+[\\/])+[\w.\-\u4e00-\u9fa5]+|[\w.\-\u4e00-\u9fa5]{2,}\.(?:docx|doc|pdf|xlsx|xlsm|xls|pptx|ppt|md|html|htm|png|jpg|jpeg|webp|svg|csv|tsv|json|drawio|excalidraw|py|sh|ps1|ts|tsx|js|mjs))/gi
 const FILE_URL_RE = /file:\/\/[^\s"'`<>\]\r\n]+/gi
-const QUOTED_ABS_PATH_RE = /(["'])((?:[A-Za-z]:[\\/]|\/)[^"'\r\n<>|*?]+?\.[A-Za-z0-9]{1,8})\1/g
-const BOT_EXTERNAL_IGNORE_RE = /(?:^|[\\/])(?:\.orca|\.gemini|\.agents|\.codex|\.claude|\.qoder|agy-sessions|chat-scratch|AppData|node_modules|\.git|__pycache__|Temp)(?:[\\/]|$)/i
+const QUOTED_ABS_PATH_RE = /([`"'])((?:[A-Za-z]:[\\/]|\/)[^`"'\r\n<>|*?]+?\.[A-Za-z0-9]{1,8})\1/g
+const BOT_EXTERNAL_IGNORE_RE = /(?:^|[\\/])(?:\.orca|\.gemini|\.agents|\.codex|\.claude|\.qoder(?:-cn)?|agy-sessions|chat-scratch|AppData|node_modules|\.git|__pycache__|Temp)(?:[\\/]|$)|^\/tmp(?:\/|$)/i
+const BOT_MENTION_IGNORE_RE = /(?:^|[\\/])(?:\.orca|\.gemini|\.agents|\.codex|\.claude|\.qoder(?:-cn)?|agy-sessions|chat-scratch|node_modules|\.git|__pycache__)(?:[\\/]|$)/i
+const UNSAFE_EXTERNAL_EXT_RE = /\.(?:exe|bat|cmd|com|msi|ps1|sh|vbs|vbe|js|jse|wsf|wsh|scr|pif|dll|sys)$/i
 
 export function isBotWorkspace(workspacePath) {
   return /(?:^|[\\/])\.orca[\\/]bots[\\/][^\\/]+(?:[\\/]|$)/i.test(String(workspacePath || ''))
@@ -17,7 +19,18 @@ export function isBotWorkspace(workspacePath) {
 
 function isBotDeliverableCommandPath(workspacePath, absPath) {
   if (!isBotWorkspace(workspacePath) || !absPath) return false
-  return !BOT_EXTERNAL_IGNORE_RE.test(absPath)
+  return !BOT_EXTERNAL_IGNORE_RE.test(absPath) && !UNSAFE_EXTERNAL_EXT_RE.test(absPath)
+}
+
+function isBotDeliverableMentionPath(workspacePath, absPath) {
+  if (!isBotWorkspace(workspacePath) || !absPath) return false
+  return !BOT_MENTION_IGNORE_RE.test(absPath) && !UNSAFE_EXTERNAL_EXT_RE.test(absPath)
+}
+
+function isPathInsideDir(baseDir, targetPath) {
+  if (!baseDir || !targetPath) return false
+  const rel = path.relative(baseDir, targetPath)
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 function parseFileUrlToPath(rawUrl) {
@@ -321,7 +334,7 @@ export function findMatchingTranscript(workspacePath, options = {}) {
       const st = fs.statSync(options.transcriptPath)
       const parts = options.transcriptPath.split(/[\\/]/)
       const conv =
-        (parts.length >= 4 && parts[parts.length - 4] === 'brain') ||
+        (parts.length >= 5 && parts[parts.length - 5] === 'brain') ||
         (parts.length >= 4 && parts[parts.length - 3] === '.system_generated')
           ? parts[parts.length - 4]
           : path.basename(options.transcriptPath).replace(/\.(jsonl(\.zst(d)?)?|json)$/i, '')
@@ -611,6 +624,15 @@ export function parseLatestDeliverableTurn(transcriptPath, options = {}) {
   }
 
   const parsedTurns = turns.slice(0, maxTurnIdx + 1).map((t) => summarizeTurnSteps(t))
+  if (options.currentTurnOnly) {
+    const latest = parsedTurns[parsedTurns.length - 1]
+    if (!latest) return null
+    return {
+      ...latest,
+      turnScope: maxTurnIdx === turns.length - 1 ? 'current' : 'recent_session',
+      inProgress: !latestTurnComplete
+    }
+  }
   for (let i = parsedTurns.length - 1; i >= 0; i -= 1) {
     const t = parsedTurns[i]
     const hasFiles =
@@ -1458,8 +1480,10 @@ export function collectCandidateFiles(params) {
           preferredProvider: params.preferredProvider
         })
       : null
+  const currentTurnOnly = params.currentTurnOnly === true
+  const allowWorkspaceFallback = params.allowWorkspaceFallback !== false
   const turn = transcriptMatch
-    ? parseLatestDeliverableTurn(transcriptMatch.transcriptPath, { onlyCompletedTurns })
+    ? parseLatestDeliverableTurn(transcriptMatch.transcriptPath, { onlyCompletedTurns, currentTurnOnly })
     : null
 
   const userPrompt = params.userPrompt || turn?.userPrompt || ''
@@ -1522,8 +1546,7 @@ export function collectCandidateFiles(params) {
       const resolved = resolveToken(tok)
       // Treat command-referenced files as turn deliverables if inside workspace (or valid Bot external output) and touched in this turn
       if (resolved && workspacePath) {
-        const relCheck = path.relative(workspacePath, resolved.absPath)
-        const inWs = Boolean(relCheck) && !relCheck.startsWith('..') && !path.isAbsolute(relCheck)
+        const inWs = isPathInsideDir(workspacePath, resolved.absPath)
         const allowedScope = inWs || isBotDeliverableCommandPath(workspacePath, resolved.absPath)
         if (allowedScope && resolved.mtimeMs >= turnWindowStart && resolved.mtimeMs <= turnWindowEnd) {
           upsert(resolved, { fromCommand: true })
@@ -1532,7 +1555,13 @@ export function collectCandidateFiles(params) {
     }
     for (const tok of turn.mentionedTokens) {
       const resolved = resolveToken(tok)
-      if (resolved) upsert(resolved, { mentionedInResponse: true })
+      if (resolved) {
+        const allowedScope =
+          !workspacePath ||
+          isPathInsideDir(workspacePath, resolved.absPath) ||
+          isBotDeliverableMentionPath(workspacePath, resolved.absPath)
+        if (allowedScope) upsert(resolved, { mentionedInResponse: true })
+      }
     }
   }
 
@@ -1566,7 +1595,7 @@ export function collectCandidateFiles(params) {
     if (!turn || (turn.toolWriteTokens.length === 0 && turn.commandTokens.length === 0)) {
       scope = 'workspace_recent'
     }
-  } else if (candidates.size === 0 && wsFiles.length > 0 && !(onlyCompletedTurns && turn?.inProgress)) {
+  } else if (allowWorkspaceFallback && candidates.size === 0 && wsFiles.length > 0 && !(onlyCompletedTurns && turn?.inProgress)) {
     scope = 'workspace_recent'
     const recent = [...wsFiles].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 20)
     for (const f of recent) {
@@ -1676,8 +1705,7 @@ export function collectDeliverableTurnGroups(params) {
     for (const tok of turn.commandTokens) {
       const resolved = resolveTokenInIndex(tok, workspacePath, index)
       if (resolved && workspacePath) {
-        const relCheck = path.relative(workspacePath, resolved.absPath)
-        const inWs = Boolean(relCheck) && !relCheck.startsWith('..') && !path.isAbsolute(relCheck)
+        const inWs = isPathInsideDir(workspacePath, resolved.absPath)
         const allowedScope = inWs || isBotDeliverableCommandPath(workspacePath, resolved.absPath)
         if (allowedScope && resolved.mtimeMs >= windowStart && resolved.mtimeMs <= windowEnd) {
           add(resolved, { fromCommand: true })
@@ -1685,7 +1713,14 @@ export function collectDeliverableTurnGroups(params) {
       }
     }
     for (const tok of turn.mentionedTokens) {
-      add(resolveTokenInIndex(tok, workspacePath, index), { mentionedInResponse: true })
+      const resolved = resolveTokenInIndex(tok, workspacePath, index)
+      if (resolved) {
+        const allowedScope =
+          !workspacePath ||
+          isPathInsideDir(workspacePath, resolved.absPath) ||
+          isBotDeliverableMentionPath(workspacePath, resolved.absPath)
+        if (allowedScope) add(resolved, { mentionedInResponse: true })
+      }
     }
     for (const f of wsFiles) {
       if (f.mtimeMs >= windowStart && f.mtimeMs <= windowEnd) {

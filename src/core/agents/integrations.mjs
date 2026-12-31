@@ -56,8 +56,12 @@ function configWriters(tx) {
     requireObject(obj, label)
     if (obj.mcpServers === undefined) obj.mcpServers = {}
     else requireObject(obj.mcpServers, `${label}.mcpServers`)
-    if (enable) obj.mcpServers[MCP_SERVER_KEY] = entry
-    else delete obj.mcpServers[MCP_SERVER_KEY]
+    if (enable) {
+      obj.mcpServers[MCP_SERVER_KEY] = entry
+    } else {
+      if (!(MCP_SERVER_KEY in obj.mcpServers)) return
+      delete obj.mcpServers[MCP_SERVER_KEY]
+    }
     tx.write(file, `${JSON.stringify(obj, null, 2)}\n`)
   }
 
@@ -70,6 +74,7 @@ function configWriters(tx) {
     if (enable) {
       obj.mcp[MCP_SERVER_KEY] = { type: 'local', command: [bin, script], enabled: true }
     } else {
+      if (!(MCP_SERVER_KEY in obj.mcp)) return
       delete obj.mcp[MCP_SERVER_KEY]
     }
     tx.write(file, `${JSON.stringify(obj, null, 2)}\n`)
@@ -78,10 +83,12 @@ function configWriters(tx) {
   function upsertCodexToml(file, enable, bin, script) {
     if (!enable && !tx.exists(file)) return
     const existed = tx.exists(file)
-    let text = existed ? tx.read(file) : ''
+    const originalText = existed ? tx.read(file) : ''
     const header = `[mcp_servers.${MCP_SERVER_KEY}]`
     const sectionRe = /(?:^|\r?\n)\[mcp_servers\.deliverables-radar\]\r?\n[\s\S]*?(?=\r?\n\[[^\]\r\n]+\]|$)/
-    text = text.replace(sectionRe, '').replace(/\s+$/, '')
+    const hadSection = sectionRe.test(originalText)
+    if (!enable && !hadSection) return
+    let text = originalText.replace(sectionRe, '').replace(/\s+$/, '')
     if (enable) {
       const section = [
         header,
@@ -90,11 +97,14 @@ function configWriters(tx) {
         'startup_timeout_sec = 20'
       ].join('\n')
       text = `${text ? `${text}\n\n` : ''}${section}\n`
-    } else if (text) {
-      text = `${text}\n`
+      tx.write(file, text)
+      return
     }
-    if (!enable && !existed) return
-    tx.write(file, text)
+    if (!text) {
+      tx.remove(file, false)
+      return
+    }
+    tx.write(file, `${text}\n`)
   }
 
   function isOurHook(hook) {
@@ -105,8 +115,8 @@ function configWriters(tx) {
 
   function hasOurStopHook(settingsPath) {
     try {
-      if (!fs.existsSync(settingsPath)) return false
-      const obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
+      if (!tx.exists(settingsPath)) return false
+      const obj = JSON.parse(tx.read(settingsPath))
       const stop = obj?.hooks?.Stop
       return Array.isArray(stop) && stop.some((g) => Array.isArray(g?.hooks) && g.hooks.some(isOurHook))
     } catch {
@@ -122,14 +132,17 @@ function configWriters(tx) {
     else requireObject(obj.hooks, `${label}.hooks`)
     if (obj.hooks.Stop !== undefined && !Array.isArray(obj.hooks.Stop)) throw new Error(`${label}.hooks.Stop must be an array`)
     const stopList = obj.hooks.Stop || []
+    let hadHook = false
     const stripped = stopList
       .map((group) => {
         if (!group || typeof group !== 'object' || !Array.isArray(group.hooks)) return group
         const remaining = group.hooks.filter((hk) => !isOurHook(hk))
         if (remaining.length === group.hooks.length) return group
+        hadHook = true
         return remaining.length > 0 ? { ...group, hooks: remaining } : null
       })
       .filter(Boolean)
+    if (!enable && !hadHook) return
     if (enable) stripped.push({ hooks: [{ type: 'command', command, timeout: 10 }] })
     if (stripped.length > 0) obj.hooks.Stop = stripped
     else delete obj.hooks.Stop
@@ -147,16 +160,17 @@ function configWriters(tx) {
   function upsertRuleBlock(file, enable, content = RULE_TEXT) {
     if (!enable && !tx.exists(file)) return
     const existed = tx.exists(file)
-    let text = existed ? tx.read(file) : ''
+    const originalText = existed ? tx.read(file) : ''
     const blockRe = /\r?\n?<!-- deliverables-radar:start -->[\s\S]*?<!-- deliverables-radar:end -->\r?\n?/g
-    text = text.replace(blockRe, '').replace(/\s+$/, '')
+    if (!enable && !originalText.includes(RULE_START)) return
+    let text = originalText.replace(blockRe, '').replace(/\s+$/, '')
     if (enable) {
       text = `${text ? `${text}\n\n` : ''}${RULE_START}\n${content}\n${RULE_END}\n`
       tx.write(file, text)
       return
     }
     if (!text) {
-      tx.remove(file)
+      tx.remove(file, false)
       return
     }
     tx.write(file, `${text}\n`)
@@ -207,8 +221,12 @@ function dirHasQoderCnCli(dir, recurse = false) {
   return false
 }
 
+export function getQoderCnConfigDir(home = os.homedir()) {
+  return process.env.QODERCN_CONFIG_DIR?.trim() || path.join(home, '.qoder-cn')
+}
+
 export function isQoderCnCliPresent(home = os.homedir()) {
-  const configDir = process.env.QODERCN_CONFIG_DIR?.trim() || path.join(home, '.qoder-cn')
+  const configDir = getQoderCnConfigDir(home)
   // Mirrors Orca's qoder-cn agent installDirectories: data dir alone is not enough.
   const installDirs =
     process.platform === 'win32'
@@ -353,18 +371,24 @@ function additionalTargets(pluginRoot, tx = new FileTransaction()) {
     },
     {
       id: 'qoder-cn',
-      present: (home) => isQoderCnCliPresent(home),      statuses: (home) => [
-        hasOurStopHook(path.join(home, '.qoder-cn', 'settings.json')),
-        hasMcpJsonProperty(path.join(home, '.qoder-cn', 'settings.json'), 'mcpServers'),
-        hasMcpJsonProperty(path.join(home, '.qoder-cn', 'mcp.json'), 'mcpServers')
-      ],
+      present: (home) => isQoderCnCliPresent(home),
+      statuses: (home) => {
+        const configDir = getQoderCnConfigDir(home)
+        return [
+          hasOurStopHook(path.join(configDir, 'settings.json')),
+          hasMcpJsonProperty(path.join(configDir, 'settings.json'), 'mcpServers'),
+          hasMcpJsonProperty(path.join(configDir, 'mcp.json'), 'mcpServers')
+        ]
+      },
       apply: (home, enable) => {
-        upsertStopHook(path.join(home, '.qoder-cn', 'settings.json'), '~/.qoder-cn/settings.json', enable, hookCommand())
-        upsertJsonMcpServer(path.join(home, '.qoder-cn', 'settings.json'), '~/.qoder-cn/settings.json', enable, {
+        const configDir = getQoderCnConfigDir(home)
+        if (enable && !fs.existsSync(configDir)) return
+        upsertStopHook(path.join(configDir, 'settings.json'), 'qoder-cn/settings.json', enable, hookCommand())
+        upsertJsonMcpServer(path.join(configDir, 'settings.json'), 'qoder-cn/settings.json', enable, {
           command: bin,
           args: [mcpScript]
         })
-        upsertJsonMcpServer(path.join(home, '.qoder-cn', 'mcp.json'), '~/.qoder-cn/mcp.json', enable, {
+        upsertJsonMcpServer(path.join(configDir, 'mcp.json'), 'qoder-cn/mcp.json', enable, {
           command: bin,
           args: [mcpScript]
         })

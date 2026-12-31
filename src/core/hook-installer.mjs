@@ -102,14 +102,17 @@ function normalizeChatCardMaxItems(raw) {
 
 export function readGlobalPrefs(homeDir = os.homedir()) {
   const file = getGlobalPrefsPath(homeDir)
-  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }} */
+  /** @type {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number, extraExcludedGlobs: string[], filterProcessDeliverables: boolean, includeArchivedVersions: boolean }} */
   const defaults = {
     tailCardOpenMode: 'last',
     lastTailOpenMode: 'system',
     disabledAgents: [],
     language: 'auto',
     themeMode: 'auto',
-    chatCardMaxItems: 5
+    chatCardMaxItems: 5,
+    extraExcludedGlobs: [],
+    filterProcessDeliverables: true,
+    includeArchivedVersions: false
   }
   if (!fs.existsSync(file)) return defaults
   try {
@@ -119,6 +122,9 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
     const disabledAgents = Array.isArray(parsed?.disabledAgents)
       ? parsed.disabledAgents.map((id) => String(id || '')).filter(Boolean)
       : []
+    const extraExcludedGlobs = Array.isArray(parsed?.extraExcludedGlobs)
+      ? parsed.extraExcludedGlobs.map((p) => String(p || '').trim()).filter(Boolean)
+      : []
     const langRaw = String(parsed?.language || 'auto')
     const themeRaw = parsed?.themeMode
     return {
@@ -127,7 +133,10 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
       disabledAgents,
       language: SUPPORTED_PREF_LANGUAGES.has(langRaw) ? langRaw : 'auto',
       themeMode: themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'auto',
-      chatCardMaxItems: normalizeChatCardMaxItems(parsed?.chatCardMaxItems)
+      chatCardMaxItems: normalizeChatCardMaxItems(parsed?.chatCardMaxItems),
+      extraExcludedGlobs,
+      filterProcessDeliverables: parsed?.filterProcessDeliverables !== false,
+      includeArchivedVersions: parsed?.includeArchivedVersions === true
     }
   } catch {
     return defaults
@@ -136,14 +145,22 @@ export function readGlobalPrefs(homeDir = os.homedir()) {
 
 /**
  * Persist global Deliverables Radar preferences cleanly.
- * @param {Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }>} patch
+ * @param {Partial<{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number, extraExcludedGlobs: string[], filterProcessDeliverables: boolean, includeArchivedVersions: boolean }>} patch
  * @param {string} [homeDir]
- * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number }}
+ * @returns {{ tailCardOpenMode: 'last' | 'system' | 'orca', lastTailOpenMode: 'system' | 'orca', disabledAgents: string[], language: string, themeMode: 'auto' | 'light' | 'dark', chatCardMaxItems: number, extraExcludedGlobs: string[], filterProcessDeliverables: boolean, includeArchivedVersions: boolean }}
  */
 export function writeGlobalPrefs(patch, homeDir = os.homedir(), transaction) {
   const tx = transaction || new FileTransaction()
   const file = getGlobalPrefsPath(homeDir)
-  const raw = tx.exists(file) ? requireObject(JSON.parse(tx.read(file)), file) : {}
+  let raw = {}
+  if (tx.exists(file)) {
+    try {
+      const parsed = JSON.parse(tx.read(file))
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) raw = parsed
+    } catch {
+      raw = {}
+    }
+  }
   const current = { ...readGlobalPrefs(homeDir), ...raw }
   const next = {
     ...raw,
@@ -169,7 +186,18 @@ export function writeGlobalPrefs(patch, homeDir = os.homedir(), transaction) {
     chatCardMaxItems:
       patch?.chatCardMaxItems !== undefined
         ? normalizeChatCardMaxItems(patch.chatCardMaxItems)
-        : current.chatCardMaxItems
+        : current.chatCardMaxItems,
+    extraExcludedGlobs: Array.isArray(patch?.extraExcludedGlobs)
+      ? [...new Set(patch.extraExcludedGlobs.map((p) => String(p || '').trim()).filter(Boolean))]
+      : current.extraExcludedGlobs,
+    filterProcessDeliverables:
+      typeof patch?.filterProcessDeliverables === 'boolean'
+        ? patch.filterProcessDeliverables
+        : current.filterProcessDeliverables,
+    includeArchivedVersions:
+      typeof patch?.includeArchivedVersions === 'boolean'
+        ? patch.includeArchivedVersions
+        : current.includeArchivedVersions
   }
   tx.write(file, `${JSON.stringify(next, null, 2)}\n`)
   if (!transaction) tx.commit()
@@ -296,15 +324,23 @@ function updateQoderStopHook(homeDir, opts) {
   else requireObject(settingsObj.hooks, 'hooks')
   if (settingsObj.hooks.Stop !== undefined && !Array.isArray(settingsObj.hooks.Stop)) throw new Error('hooks.Stop must be an array')
   const stopList = settingsObj.hooks.Stop || []
+  let hadHook = false
 
   const stripped = stopList
     .map((group) => {
       if (!group || typeof group !== 'object' || !Array.isArray(group.hooks)) return group
       const remaining = group.hooks.filter((hk) => !isOurQoderHookEntry(hk))
       if (remaining.length === group.hooks.length) return group
+      hadHook = true
       return remaining.length > 0 ? { ...group, hooks: remaining } : null
     })
     .filter(Boolean)
+
+  if (settingsObj.mcpServers === undefined) settingsObj.mcpServers = {}
+  else requireObject(settingsObj.mcpServers, 'mcpServers')
+  const hadMcp = HOOK_KEY in settingsObj.mcpServers
+
+  if (!enable && !hadHook && !hadMcp) return
 
   if (enable) {
     const cmd = shellCommandFor(opts.pluginRoot, 'qoder-hook-bridge.mjs')
@@ -316,8 +352,6 @@ function updateQoderStopHook(homeDir, opts) {
   if (stripped.length > 0) settingsObj.hooks.Stop = stripped
   else delete settingsObj.hooks.Stop
 
-  if (settingsObj.mcpServers === undefined) settingsObj.mcpServers = {}
-  else requireObject(settingsObj.mcpServers, 'mcpServers')
   if (enable) {
     const { bin } = nodeCommandSpec()
     settingsObj.mcpServers[HOOK_KEY] = {
@@ -359,6 +393,7 @@ function updateQoderMcpServer(homeDir, opts) {
       args: [path.join(opts.pluginRoot, 'src', 'entries', 'mcp-server.mjs')]
     }
   } else {
+    if (!(HOOK_KEY in mcpObj.mcpServers)) return
     delete mcpObj.mcpServers[HOOK_KEY]
   }
   tx.write(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`)

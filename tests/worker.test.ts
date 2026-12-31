@@ -808,3 +808,64 @@ test('agent.status.changed refreshes Bot workspace when matching via workspaceLi
     fs.rmSync(tmpRoot, { recursive: true, force: true })
   }
 })
+
+test('switching to missing/remote workspace returns non-stale empty snapshot and ignoreFile syncs extraExcludedGlobs to prefs.json', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-worker-batch1-'))
+  const ws = path.join(tmpRoot, 'ws')
+  fs.mkdirSync(ws, { recursive: true })
+  const docPath = path.join(ws, 'spec.docx')
+  fs.writeFileSync(docPath, 'docx')
+
+  const prevUserProfile = process.env.USERPROFILE
+  const prevHome = process.env.HOME
+  const prevAppData = process.env.APPDATA
+  try {
+    const fakeHome = path.join(tmpRoot, 'home')
+    fs.mkdirSync(fakeHome, { recursive: true })
+    process.env.USERPROFILE = fakeHome
+    process.env.HOME = fakeHome
+    process.env.APPDATA = path.join(fakeHome, 'AppData', 'Roaming')
+
+    const prefsDir = path.join(fakeHome, '.orca', 'deliverables-radar')
+    fs.mkdirSync(prefsDir, { recursive: true })
+    fs.writeFileSync(path.join(prefsDir, 'prefs.json'), '{corrupt', 'utf8')
+
+    const host = mockHost({
+      settings: { scanAgySessions: false, filterProcessDeliverables: true },
+      results: {
+        'workspace.readContext': { workspaceId: 'ws-local', branch: 'main', displayName: 'Local', terminals: [] },
+        'workspace.list': {
+          workspaces: [
+            { id: 'ws-local', kind: 'folder', name: 'Local', path: ws, branch: 'main', hostId: 'local' },
+            { id: 'ws-remote', kind: 'folder', name: 'Remote', path: '', branch: 'main', hostId: 'ssh-box' }
+          ],
+          truncated: false
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    const localSnap = await worker.request('deliverables.scan', { workspaceId: 'ws-local', theme: 'dark', forceRefresh: true })
+    assert.equal(localSnap.stale || false, false)
+
+    const ignored = await worker.request('deliverables.ignoreFile', { absPath: docPath, relPath: 'spec.docx' })
+    assert.equal(ignored.ok, true)
+    const prefs = JSON.parse(fs.readFileSync(path.join(prefsDir, 'prefs.json'), 'utf8'))
+    assert.ok(Array.isArray(prefs.extraExcludedGlobs))
+    assert.equal(prefs.extraExcludedGlobs.some((p: string) => p.toLowerCase().includes('spec.docx')), true)
+
+    const remoteSnap = await worker.request('deliverables.scan', { workspaceId: 'ws-remote', theme: 'dark', forceRefresh: true })
+    assert.equal(remoteSnap.stale || false, false)
+    assert.equal(remoteSnap.turnScope, 'empty')
+    assert.equal(remoteSnap.workspaceId, 'ws-remote')
+
+    await worker.deactivate()
+  } finally {
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = prevUserProfile
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    if (prevAppData === undefined) delete process.env.APPDATA
+    else process.env.APPDATA = prevAppData
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+})

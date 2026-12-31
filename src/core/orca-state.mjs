@@ -114,7 +114,6 @@ export function watchActiveSession(workspaceId, onChange, options = {}) {
   const bases = options.baseDir ? [options.baseDir] : getOrcaBaseDirs(home)
   const watchers = []
   let cooldownTimer = null
-  let pendingTrailing = false
   const emit = () => {
     infoCache.clear()
     try {
@@ -124,20 +123,12 @@ export function watchActiveSession(workspaceId, onChange, options = {}) {
     }
   }
   const trigger = () => {
-    if (!cooldownTimer) {
-      // Leading edge fires immediately on the first DB write, then coalesces burst writes.
+    if (cooldownTimer) clearTimeout(cooldownTimer)
+    cooldownTimer = setTimeout(() => {
+      cooldownTimer = null
       emit()
-      cooldownTimer = setTimeout(() => {
-        cooldownTimer = null
-        if (pendingTrailing) {
-          pendingTrailing = false
-          emit()
-        }
-      }, 20)
-      cooldownTimer.unref?.()
-      return
-    }
-    pendingTrailing = true
+    }, 40)
+    cooldownTimer.unref?.()
   }
   for (const base of bases) {
     if (!base) continue
@@ -168,7 +159,6 @@ export function watchActiveSession(workspaceId, onChange, options = {}) {
   }
   return () => {
     if (cooldownTimer) clearTimeout(cooldownTimer)
-    pendingTrailing = false
     for (const watcher of watchers) {
       try {
         watcher.close()
@@ -210,7 +200,7 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
     const tabsByWorktreeMap = {}
     const terminalLayoutsMap = {}
     try {
-      const ps = new sqlite.DatabaseSync(profileDb, { readOnly: true })
+      const ps = new sqlite.DatabaseSync(profileDb, { readOnly: true, timeout: 1000 })
       try {
         const row = ps.prepare('SELECT payload FROM profile_state_documents WHERE domain = ?').get('workspaceSession')
         payload = row?.payload ? JSON.parse(row.payload) : null
@@ -274,7 +264,7 @@ export function getActiveSessionInfo(workspaceId, options = {}) {
     const m = /^structured-agent-session-(.+)$/.exec(tabId)
     if (m && fs.existsSync(domainDb)) {
       try {
-        const ad = new sqlite.DatabaseSync(domainDb, { readOnly: true })
+        const ad = new sqlite.DatabaseSync(domainDb, { readOnly: true, timeout: 1000 })
         try {
           const row = ad.prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?').get(m[1])
           if (row?.record_json) {

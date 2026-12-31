@@ -111,19 +111,36 @@ async function main() {
   }
 
   if (eventName === 'PostInvocation' && workspacePath) {
+    const extraExcludes = Array.isArray(prefs.extraExcludedGlobs) ? prefs.extraExcludedGlobs : []
     const collected = collectCandidateFiles({
       workspacePath,
       userPrompt: input.lastUserInput || '',
       scanAgySessions: true,
       includeWorkspaceRecent: false,
+      allowWorkspaceFallback: false,
+      currentTurnOnly: true,
+      extraExcludes,
       transcriptPath: input.transcriptPath || ''
     })
-    const ranked = classifyAndRankDeliverables(collected.candidates, {
-      userPrompt: collected.userPrompt || input.lastUserInput || ''
+    const activeWriteCandidates = collected.candidates.filter(
+      (c) => !c.fromWorkspaceFallback && (c.fromToolWrite || c.fromCommand)
+    )
+    if (activeWriteCandidates.length === 0) {
+      process.stdout.write('{}')
+      return
+    }
+    const ranked = classifyAndRankDeliverables(activeWriteCandidates, {
+      userPrompt: collected.userPrompt || input.lastUserInput || '',
+      extraExcludes,
+      includeArchivedVersions: prefs.includeArchivedVersions === true
     })
 
-    const primaries = ranked.items.filter((x) => x.tier === 'primary')
-    const suppressed = ranked.items.filter((x) => x.tier !== 'primary')
+    const primaries = prefs.filterProcessDeliverables === false
+      ? ranked.items
+      : ranked.items.filter((x) => x.tier === 'primary')
+    const suppressed = prefs.filterProcessDeliverables === false
+      ? []
+      : ranked.items.filter((x) => x.tier !== 'primary')
 
     writeSnapshotIndex(workspacePath, {
       workspacePath,

@@ -228,7 +228,7 @@ export function renderDeliverablesHtml(result) {
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-copy" type="button" title="${escapeHtml(tr.copyPath)}" aria-label="${escapeHtml(tr.copyPath)}" data-copy="${escapeHtml(item.absPath)}" onclick="copyPath(this, event)">
+        <button class="btn btn-copy" type="button" title="${escapeHtml(tr.copyPath)}" aria-label="${escapeHtml(tr.copyPath)}" data-copy="${escapeHtml(item.absPath)}" onclick="copyPath(this, event)" onkeydown="event.stopPropagation()">
           ${COPY_SVG}
           <span class="btn-label">${escapeHtml(tr.copyPath)}</span>
         </button>
@@ -237,13 +237,14 @@ export function renderDeliverablesHtml(result) {
   }
 
   const cardsHtml = visibleDeliverables.map(renderCardItem).join('\n')
+  const overflowSummaryText = String(tr.overflowFold(overflowDeliverables.length)).replace(/^▸\s*/, '')
   const overflowHtml =
     overflowDeliverables.length > 0
       ? `
     <details class="overflow-fold">
       <summary>
-        <span>${escapeHtml(tr.overflowFold(overflowDeliverables.length))}</span>
-        <span>${escapeHtml(tr.expand)}</span>
+        <span class="fold-title"><span class="fold-arrow" aria-hidden="true">▸</span><span>${escapeHtml(overflowSummaryText)}</span></span>
+        <span class="fold-toggle"><span class="fold-when-closed">${escapeHtml(tr.expand)}</span><span class="fold-when-open">${escapeHtml(tr.collapse)}</span></span>
       </summary>
       <div class="overflow-list">
         ${overflowDeliverables.map(renderCardItem).join('\n')}
@@ -251,13 +252,14 @@ export function renderDeliverablesHtml(result) {
     </details>`
       : ''
 
+  const noiseSummaryText = String(tr.folded(suppressed.length)).replace(/^▸\s*/, '')
   const foldHtml =
     suppressed.length > 0
       ? `
     <details class="noise-fold">
       <summary>
-        <span>${escapeHtml(tr.folded(suppressed.length))}</span>
-        <span>${escapeHtml(tr.expand)}</span>
+        <span class="fold-title"><span class="fold-arrow" aria-hidden="true">▸</span><span>${escapeHtml(noiseSummaryText)}</span></span>
+        <span class="fold-toggle"><span class="fold-when-closed">${escapeHtml(tr.expand)}</span><span class="fold-when-open">${escapeHtml(tr.collapse)}</span></span>
       </summary>
       <div class="noise-list">
         ${suppressed
@@ -300,7 +302,7 @@ export function renderDeliverablesHtml(result) {
       border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 85%, transparent);
       box-shadow: none;
     }
-    html.dark .float-shell {
+    html.dark:not([data-dr-theme="light"]) .float-shell {
       background: color-mix(in srgb, var(--card, #1c1c1e) 96%, #111827);
       box-shadow: none;
     }
@@ -427,7 +429,7 @@ export function renderDeliverablesHtml(result) {
       border: 1px solid var(--border, #e5e7eb); border-radius: 9px;
       padding: 7px 10px; background: var(--muted, #f9fafb); color: var(--muted-foreground, #6b7280); font-size: 12px;
     }
-    details.overflow-fold summary { cursor: pointer; user-select: none; display: flex; justify-content: space-between; list-style: none; font-weight: 500; }
+    details.overflow-fold summary { cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; font-weight: 500; }
     details.overflow-fold summary::-webkit-details-marker { display: none; }
     .overflow-list {
       margin-top: 8px; display: flex; flex-direction: column; gap: 8px;
@@ -436,8 +438,15 @@ export function renderDeliverablesHtml(result) {
       border: 1px dashed var(--border, #e5e7eb); border-radius: 9px;
       padding: 7px 12px; background: var(--muted, #f9fafb); color: var(--muted-foreground, #6b7280); font-size: 12px;
     }
-    details.noise-fold summary { cursor: pointer; user-select: none; display: flex; justify-content: space-between; list-style: none; }
+    details.noise-fold summary { cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; }
     details.noise-fold summary::-webkit-details-marker { display: none; }
+    .fold-title { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+    .fold-arrow { display: inline-block; transition: transform 140ms ease; flex-shrink: 0; }
+    details[open] > summary .fold-arrow { transform: rotate(90deg); }
+    .fold-toggle { flex-shrink: 0; }
+    details .fold-when-open { display: none; }
+    details[open] > summary .fold-when-closed { display: none; }
+    details[open] > summary .fold-when-open { display: inline; }
     .noise-list {
       margin: 8px 0 2px; padding-top: 8px; border-top: 1px solid var(--border, #e5e7eb);
       display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono, monospace); font-size: 11.5px;
@@ -526,18 +535,19 @@ export function renderDeliverablesHtml(result) {
       card.classList.add('is-located');
       writeClipboard(filePath || name).then(function () {
         var tpl = ${JSON.stringify(tr.locateToast('__NAME__'))};
-        showToast(tpl.replace('__NAME__', name));
+        showToast(tpl.split('__NAME__').join(name));
       });
     }
     function copyPath(btn, ev) {
       if (ev) ev.stopPropagation();
       var val = btn.getAttribute('data-copy') || '';
       var label = btn.querySelector('.btn-label');
+      var labelVisible = Boolean(label && window.getComputedStyle && window.getComputedStyle(label).display !== 'none');
       writeClipboard(val).then(function () {
-        if (label) {
-          var prev = label.textContent;
+        if (labelVisible) {
+          clearTimeout(btn.__drCopyTimer);
           label.textContent = ${JSON.stringify(tr.copied)};
-          setTimeout(function () { label.textContent = prev; }, 1200);
+          btn.__drCopyTimer = setTimeout(function () { label.textContent = ${JSON.stringify(tr.copyPath)}; }, 1200);
         } else {
           showToast(${JSON.stringify(tr.copiedToast)});
         }
@@ -620,7 +630,8 @@ export function formatUserMarkdownSummary(deliverables, suppressed = [], lang = 
   const lines = [tr.markdownTitle]
   for (const item of deliverables) {
     const uri = pathToFileURL(item.absPath).href
-    lines.push(`- [${item.name}](${uri}) · \`${item.formatLabel}\` · ${item.sizeLabel}`)
+    const safeName = String(item.name || '').replace(/([\[\]])/g, '\\$1')
+    lines.push(`- [${safeName}](${uri}) · \`${item.formatLabel}\` · ${item.sizeLabel}`)
   }
   if (suppressed.length > 0) {
     lines.push(tr.markdownFiltered(suppressed.length))

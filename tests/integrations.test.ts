@@ -5,7 +5,7 @@ import { assert, test } from 'orca/testing'
 import { AGENT_CATALOG } from '../src/core/agents/catalog.mjs'
 import { FileTransaction } from '../src/core/file-transaction.mjs'
 import { ADDITIONAL_AGENT_IDS, CORE_INTEGRATION_IDS, KNOWN_INTEGRATION_AGENTS } from '../src/core/agents/integrations.mjs'
-import { ensureAntigravityMcpSynced, getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled } from '../src/core/hook-installer.mjs'
+import { ensureAntigravityMcpSynced, getIntegrationStatus, setAgentIntegrationEnabled, setChatIntegrationEnabled, writeGlobalPrefs } from '../src/core/hook-installer.mjs'
 
 function withConfigHome(check) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-config-safety-'))
@@ -410,6 +410,57 @@ test('Antigravity integration merges mcp_config.json with backup and syncs legac
     assert.equal(ensureAntigravityMcpSynced(home, home).synced, false)
     assert.equal(getIntegrationStatus(home).installedAgents?.includes('antigravity'), true)
   } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('FileTransaction remove after staged write on non-existent file does not throw ENOENT and writeGlobalPrefs recovers from corrupt JSON', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-tx-prefs-'))
+  try {
+    const tx = new FileTransaction()
+    const tempFile = path.join(home, 'never-existed.txt')
+    tx.write(tempFile, 'temp')
+    tx.remove(tempFile)
+    tx.commit()
+    assert.equal(fs.existsSync(tempFile), false)
+
+    const prefsDir = path.join(home, '.orca', 'deliverables-radar')
+    fs.mkdirSync(prefsDir, { recursive: true })
+    fs.writeFileSync(path.join(prefsDir, 'prefs.json'), '{broken-json', 'utf8')
+    const written = writeGlobalPrefs({ language: 'en', chatCardMaxItems: 8, extraExcludedGlobs: ['file:C:/a.md'] }, home)
+    assert.equal(written.language, 'en')
+    assert.equal(written.chatCardMaxItems, 8)
+    assert.deepEqual(written.extraExcludedGlobs, ['file:C:/a.md'])
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('qoder-cn respects QODERCN_CONFIG_DIR and disable skips untouched configs without creating backups', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-qodercn-env-'))
+  const prevEnv = process.env.QODERCN_CONFIG_DIR
+  try {
+    const customDir = path.join(home, 'custom-qoder-cn')
+    const binDir = path.join(customDir, 'bin')
+    fs.mkdirSync(binDir, { recursive: true })
+    fs.writeFileSync(path.join(binDir, process.platform === 'win32' ? 'qoderclicn.exe' : 'qoderclicn'), 'bin', 'utf8')
+    const untouchedSettings = path.join(customDir, 'settings.json')
+    fs.writeFileSync(untouchedSettings, '{"keep":true}\n', 'utf8')
+    process.env.QODERCN_CONFIG_DIR = customDir
+
+    // Disabling when plugin key is absent must not rewrite or create backup
+    setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'qoder-cn', enable: false, homeDir: home })
+    assert.equal(fs.existsSync(`${untouchedSettings}.bak-deliverables`), false)
+    assert.equal(fs.readFileSync(untouchedSettings, 'utf8'), '{"keep":true}\n')
+
+    // Enabling writes into QODERCN_CONFIG_DIR instead of ~/.qoder-cn
+    const enabled = setAgentIntegrationEnabled({ pluginRoot: home, agentId: 'qoder-cn', enable: true, homeDir: home })
+    assert.equal(enabled.installedAgents?.includes('qoder-cn'), true)
+    assert.equal(fs.existsSync(path.join(home, '.qoder-cn')), false)
+    assert.ok(JSON.parse(fs.readFileSync(untouchedSettings, 'utf8')).mcpServers['deliverables-radar'])
+  } finally {
+    if (prevEnv === undefined) delete process.env.QODERCN_CONFIG_DIR
+    else process.env.QODERCN_CONFIG_DIR = prevEnv
     fs.rmSync(home, { recursive: true, force: true })
   }
 })

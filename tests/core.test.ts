@@ -953,3 +953,187 @@ test('collectCandidateFiles bounds completed turns when onlyCompletedTurns is fa
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('hook-bridge and qoder-hook-bridge stay silent on read-only turns and respect QODERCN_CONFIG_DIR', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-hook-readonly-'))
+  try {
+    const ws = path.join(root, 'ws')
+    const artDir = path.join(root, 'art')
+    const scratchDir = path.join(artDir, 'scratch')
+    const fakeHome = path.join(root, 'home')
+    const customQoderCn = path.join(root, 'custom-qodercn')
+    fs.mkdirSync(ws, { recursive: true })
+    fs.mkdirSync(scratchDir, { recursive: true })
+    fs.mkdirSync(fakeHome, { recursive: true })
+    fs.mkdirSync(customQoderCn, { recursive: true })
+
+    // Old file from hours ago (not modified in current turn)
+    const oldDoc = path.join(ws, 'old-report.docx')
+    fs.writeFileSync(oldDoc, 'old-docx')
+    const oldTime = new Date(Date.now() - 4 * 3600_000)
+    fs.utimesSync(oldDoc, oldTime, oldTime)
+
+    // Transcript with an earlier turn that wrote old-report.docx, and a latest read-only turn
+    const transcript = path.join(root, 'transcript.jsonl')
+    const t1 = new Date(Date.now() - 4 * 3600_000).toISOString()
+    const t2 = new Date(Date.now() - 5000).toISOString()
+    fs.writeFileSync(
+      transcript,
+      [
+        { type: 'USER_INPUT', content: '生成旧报告', created_at: t1 },
+        {
+          type: 'PLANNER_RESPONSE',
+          content: '已生成 old-report.docx',
+          tool_calls: [{ name: 'write_file', args: { Path: oldDoc } }],
+          status: 'DONE',
+          created_at: t1
+        },
+        { type: 'USER_INPUT', content: '检查一下 old-report.docx 有没有问题', created_at: t2 },
+        {
+          type: 'PLANNER_RESPONSE',
+          content: '已只读检查 old-report.docx，没有发现问题。',
+          status: 'DONE',
+          created_at: t2
+        }
+      ]
+        .map((r) => JSON.stringify(r))
+        .join('\n'),
+      'utf8'
+    )
+
+    const env = {
+      ...process.env,
+      HOME: fakeHome,
+      USERPROFILE: fakeHome,
+      ORCA_CHAT_SCRATCH_DIR: scratchDir,
+      QODERCN_CONFIG_DIR: customQoderCn
+    }
+
+    // 1. Antigravity hook-bridge must stay silent on read-only turn
+    const agyOut = execFileSync(process.execPath, [path.resolve('src/entries/hook-bridge.mjs')], {
+      input: JSON.stringify({
+        hookEventName: 'PostInvocation',
+        invocationNum: 0,
+        conversationId: 'conv-readonly',
+        workspacePaths: [ws],
+        artifactDirectoryPath: artDir,
+        transcriptPath: transcript,
+        lastUserInput: '检查一下 old-report.docx 有没有问题'
+      }),
+      encoding: 'utf8',
+      env
+    })
+    assert.equal(agyOut.trim(), '{}')
+    assert.equal(fs.readdirSync(scratchDir).filter((f) => f.endsWith('.html')).length, 0)
+
+    // 2. qoder-hook-bridge must stay silent on read-only turn
+    const qoderReadOnlyOut = execFileSync(process.execPath, [path.resolve('src/entries/qoder-hook-bridge.mjs')], {
+      input: JSON.stringify({
+        hook_event_name: 'Stop',
+        session_id: 'q-readonly',
+        cwd: ws,
+        transcript_path: transcript,
+        lastUserInput: '检查一下 old-report.docx 有没有问题'
+      }),
+      encoding: 'utf8',
+      env
+    })
+    assert.equal(qoderReadOnlyOut.trim(), '{}')
+
+    // 3. qoder-hook-bridge emits block+visual on actual write turn, and respects stop_hook_active & QODERCN_CONFIG_DIR disable
+    const newDoc = path.join(ws, '交付方案.docx')
+    fs.writeFileSync(newDoc, 'new-docx-bytes')
+    const writeTranscript = path.join(customQoderCn, 'projects', 'ws', 'write-session.jsonl')
+    fs.mkdirSync(path.dirname(writeTranscript), { recursive: true })
+    const tNow = new Date().toISOString()
+    fs.writeFileSync(
+      writeTranscript,
+      [
+        { type: 'user', timestamp: tNow, message: { role: 'user', content: '生成交付方案 docx' } },
+        {
+          type: 'assistant',
+          timestamp: tNow,
+          message: {
+            role: 'assistant',
+            stop_reason: 'end_turn',
+            content: [
+              { type: 'tool_use', name: 'Write', input: { file_path: newDoc } },
+              { type: 'text', text: '已生成 交付方案.docx' }
+            ]
+          }
+        }
+      ]
+        .map((r) => JSON.stringify(r))
+        .join('\n'),
+      'utf8'
+    )
+
+    const stopActiveOut = execFileSync(process.execPath, [path.resolve('src/entries/qoder-hook-bridge.mjs')], {
+      input: JSON.stringify({
+        hook_event_name: 'Stop',
+        stop_hook_active: true,
+        session_id: 'q-write-1',
+        cwd: ws,
+        transcript_path: writeTranscript
+      }),
+      encoding: 'utf8',
+      env
+    })
+    assert.equal(stopActiveOut.trim(), '{}')
+
+    const writeOut = execFileSync(process.execPath, [path.resolve('src/entries/qoder-hook-bridge.mjs')], {
+      input: JSON.stringify({
+        hook_event_name: 'Stop',
+        session_id: 'q-write-1',
+        cwd: ws,
+        transcript_path: writeTranscript
+      }),
+      encoding: 'utf8',
+      env
+    })
+    const parsedWrite = JSON.parse(writeOut)
+    assert.equal(parsedWrite.decision, 'block')
+    assert.ok(String(parsedWrite.reason).includes('::orca-visual{file="deliverables-'))
+
+    // Disable qoder-cn via prefs.json and verify custom QODERCN_CONFIG_DIR path is suppressed
+    const prefsDir = path.join(fakeHome, '.orca', 'deliverables-radar')
+    fs.mkdirSync(prefsDir, { recursive: true })
+    fs.writeFileSync(path.join(prefsDir, 'prefs.json'), JSON.stringify({ disabledAgents: ['qoder-cn'] }), 'utf8')
+    const disabledOut = execFileSync(process.execPath, [path.resolve('src/entries/qoder-hook-bridge.mjs')], {
+      input: JSON.stringify({
+        hook_event_name: 'Stop',
+        session_id: 'q-write-2',
+        cwd: ws,
+        transcript_path: writeTranscript
+      }),
+      encoding: 'utf8',
+      env
+    })
+    assert.equal(disabledOut.trim(), '{}')
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('classifyAndRankDeliverables deduplicates mixed-slash paths on Windows', () => {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-dedup-'))
+  try {
+    const file = path.join(baseDir, 'summary.docx')
+    fs.writeFileSync(file, 'docx')
+    const forward = file.replace(/\\/g, '/')
+    const back = file.replace(/\//g, '\\')
+    const ranked = classifyAndRankDeliverables(
+      [
+        { absPath: forward, relPath: 'summary.docx', name: 'summary.docx', ext: '.docx', sizeBytes: 4, mtimeMs: Date.now(), fromToolWrite: true },
+        { absPath: back, relPath: 'summary.docx', name: 'summary.docx', ext: '.docx', sizeBytes: 4, mtimeMs: Date.now(), mentionedInResponse: true }
+      ],
+      { userPrompt: '生成 summary.docx' }
+    )
+    assert.equal(ranked.deliverables.length, 1)
+    assert.equal(ranked.deliverables[0].name, 'summary.docx')
+    assert.equal(ranked.deliverables[0].tier, 'primary')
+    assert.ok(ranked.deliverables[0].score >= 100)
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true })
+  }
+})

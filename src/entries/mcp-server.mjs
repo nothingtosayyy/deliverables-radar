@@ -11,7 +11,7 @@ import { atomicWrite } from '../core/file-transaction.mjs'
 
 const SERVER_INFO = {
   name: 'deliverables-radar',
-  version: '0.1.53'
+  version: '0.1.54'
 }
 
 const TOOLS = [
@@ -62,21 +62,27 @@ function writeIndexSnapshot(workspacePath, snapshot) {
 
 function handleSummarize(args = {}) {
   const workspacePath = path.resolve(args.workspacePath || process.cwd())
+  const prefs = readGlobalPrefs(os.homedir())
+  const extraExcludes = Array.isArray(prefs.extraExcludedGlobs) ? prefs.extraExcludedGlobs : []
   const collected = collectCandidateFiles({
     workspacePath,
     userPrompt: args.userGoal || '',
     explicitFiles: Array.isArray(args.filePaths) ? args.filePaths : [],
-    scanAgySessions: true
+    scanAgySessions: true,
+    extraExcludes
   })
 
   const ranked = classifyAndRankDeliverables(collected.candidates, {
-    userPrompt: args.userGoal || collected.userPrompt || ''
+    userPrompt: args.userGoal || collected.userPrompt || '',
+    extraExcludes,
+    includeArchivedVersions: prefs.includeArchivedVersions === true
   })
 
-  const primaryAndSupporting = args.includeProcess ? ranked.items : ranked.deliverables
-  const suppressed = args.includeProcess ? [] : ranked.suppressed
+  const includeProcess =
+    args.includeProcess !== undefined ? Boolean(args.includeProcess) : prefs.filterProcessDeliverables === false
+  const primaryAndSupporting = includeProcess ? ranked.items : ranked.deliverables
+  const suppressed = includeProcess ? [] : ranked.suppressed
 
-  const prefs = readGlobalPrefs(os.homedir())
   const visual = emitChatVisualCard({
     deliverables: primaryAndSupporting,
     suppressed,

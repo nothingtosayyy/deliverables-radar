@@ -5,7 +5,7 @@ import { assert, test } from 'orca/testing'
 import { cleanResponseSnippet, collectDeliverableTurnGroups, findMatchingTranscript, parseDeliverableTurns } from '../src/core/collector.mjs'
 import { OrcaIconThemeResolver } from '../src/core/icon-theme.mjs'
 import { classifyAndRankDeliverables, isHardIgnoredPath } from '../src/core/classifier.mjs'
-import { renderDeliverablesHtml } from '../src/core/card-html.mjs'
+import { formatUserMarkdownSummary, renderDeliverablesHtml } from '../src/core/card-html.mjs'
 import { I18N, SUPPORTED_EXPLICIT_LANGUAGES, normalizePluginLanguage, resolveLang } from '../src/panel/i18n'
 
 function withTranscript(rows, check) {
@@ -502,4 +502,41 @@ test('settings tab renders drill-down menu and subpage navigation', () => {
   assert.ok(ui.includes('setSettingsPage'), 'missing drill-down state handler')
   assert.ok(ui.includes("settingsPage === 'appearance'"))
   assert.ok(ui.includes("settingsPage === 'content'"))
+})
+
+test('chat card fixes copy-button keyboard bubbling, narrow toast, details fold toggle, light-in-dark guard, and markdown bracket escaping', () => {
+  const sample = [
+    {
+      absPath: 'C:/ws/[终稿]$100.docx',
+      relPath: '[终稿]$100.docx',
+      name: '[终稿]$100.docx',
+      ext: '.docx',
+      sizeBytes: 1200,
+      sizeLabel: '1.2 KB',
+      mtimeMs: Date.now(),
+      tier: 'primary' as const,
+      roleKey: 'doc',
+      roleLabel: '文档',
+      formatLabel: 'DOCX',
+      score: 90,
+      summary: 'DOCX · 1.2 KB',
+      reason: ''
+    }
+  ]
+  const html = renderDeliverablesHtml({
+    deliverables: sample,
+    suppressed: [{ ...sample[0], name: 'build.py', relPath: 'scripts/build.py', tier: 'process', reason: '辅助脚本' }],
+    intent: 'doc_report',
+    themeMode: 'light',
+    lang: 'zh-CN'
+  })
+  assert.ok(html.includes('onkeydown="event.stopPropagation()"'))
+  assert.ok(html.includes('window.getComputedStyle'))
+  assert.ok(html.includes('clearTimeout(btn.__drCopyTimer)'))
+  assert.ok(html.includes('html.dark:not([data-dr-theme="light"]) .float-shell'))
+  assert.ok(html.includes('details[open] > summary .fold-when-open'))
+  assert.ok(html.includes("tpl.split('__NAME__').join(name)"))
+
+  const md = formatUserMarkdownSummary(sample, [], 'zh-CN')
+  assert.ok(md.includes('[\\[终稿\\]$100.docx]('))
 })
