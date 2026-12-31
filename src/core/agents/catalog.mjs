@@ -3,7 +3,7 @@
 // L2 = real turn transcript + chat-tail card, L1 = real turn transcript only, L0 = workspace scan fallback.
 export const AGENT_CATALOG = [
   { id: 'antigravity', label: 'Antigravity', level: 'L2', card: 'hook+mcp', kind: 'antigravity', searchRoots: [] },
-  { id: 'qoder', label: 'Qoder CLI', level: 'L2', card: 'hook+mcp', kind: 'jsonl', format: 'claude-jsonl', searchRoots: [] },
+  { id: 'qoder', label: 'Qoder CLI', level: 'L1', card: 'none', kind: 'jsonl', format: 'claude-jsonl', searchRoots: [] },
   {
     id: 'qoder-cn',
     label: 'Qoder CN',
@@ -54,8 +54,8 @@ export const AGENT_CATALOG = [
   {
     id: 'gemini',
     label: 'Gemini CLI',
-    level: 'L2',
-    card: 'mcp',
+    level: 'L1',
+    card: 'none',
     kind: 'json',
     format: 'gemini-json',
     searchRoots: ['.gemini/tmp']
@@ -149,7 +149,7 @@ export const AGENT_CATALOG = [
     id: 'prime-agent',
     label: 'Prime Agent',
     level: 'L1',
-    card: 'mcp',
+    card: 'none',
     kind: 'jsonl',
     format: 'pi-jsonl',
     searchRoots: ['.prime/agent/sessions', '.prime-agent/agent/sessions', '.prime/sessions']
@@ -193,8 +193,8 @@ export const AGENT_CATALOG = [
   {
     id: 'zcode',
     label: 'ZCode',
-    level: 'L2',
-    card: 'mcp',
+    level: 'L1',
+    card: 'none',
     kind: 'sqlite',
     format: 'opencode-sqlite',
     searchRoots: []

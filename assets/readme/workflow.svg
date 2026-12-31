@@ -24,8 +24,8 @@
     <text x="80" y="152" fill="#60A5FA" font-size="18" font-weight="700" font-family="ui-monospace, Consolas, monospace">01 · 会话来源</text>
     <text x="80" y="190" fill="#F1F5F9" font-size="20" font-weight="700">读取本地会话记录</text>
     <text x="80" y="224" fill="#94A3B8" font-size="18">Antigravity · Qoder · Claude</text>
-    <text x="80" y="252" fill="#94A3B8" font-size="18">Codex · Gemini · OpenCode</text>
-    <text x="80" y="280" fill="#94A3B8" font-size="18">Pi · Copilot · DSH …</text>
+    <text x="80" y="252" fill="#94A3B8" font-size="18">Codex · OpenCode · OpenCode 2</text>
+    <text x="80" y="280" fill="#94A3B8" font-size="18">CodeBuddy · Pi · Copilot · Grok</text>
   </g>
 
   <path d="M370 205 H420" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round" marker-end="url(#wfArrow)"/>

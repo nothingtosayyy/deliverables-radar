@@ -26,6 +26,14 @@ if (manifest) {
     if (!rel.endsWith('.js') && !rel.endsWith('.mjs') && !rel.endsWith('.ts') && !rel.endsWith('.html')) continue
     if (!fs.existsSync(path.join(root, rel))) fail(`manifest references missing file: ${rel}`)
   }
+  const assetPaths = [
+    manifest.icon,
+    manifest.cover?.path,
+    ...(manifest.screenshots || []).map((s) => s?.path)
+  ].filter(Boolean)
+  for (const rel of assetPaths) {
+    if (!fs.existsSync(path.join(root, rel))) fail(`manifest references missing asset: ${rel}`)
+  }
   if (!manifest.version) fail('manifest is missing version')
 }
 
@@ -57,6 +65,11 @@ if (manifest?.version) {
       file: 'docs/更新记录.md',
       re: /^##\s+v([0-9]+\.[0-9]+\.[0-9]+)\b/m,
       label: 'changelog latest heading'
+    },
+    {
+      file: 'assets/readme/hero.svg',
+      re: /ORCA PLUGIN · v([0-9]+\.[0-9]+\.[0-9]+)\b/,
+      label: 'hero.svg version text'
     }
   ]
   for (const check of versionChecks) {
@@ -73,19 +86,32 @@ if (manifest?.version) {
       fail(`version mismatch in ${check.file} (${check.label}): found ${match[1]}, expected ${expected}`)
     }
   }
+  if (manifest.engines?.orca) {
+    const minOrca = String(manifest.engines.orca).replace(/^>=/, '').trim()
+    for (const docFile of ['README.md', 'README.en.md']) {
+      const content = fs.readFileSync(path.join(root, docFile), 'utf8')
+      const m = content.match(/badge\/Orca-%E2%89%A5([0-9]+\.[0-9]+\.[0-9]+)-/)
+      if (!m) fail(`missing Orca engine badge in ${docFile}`)
+      else if (m[1] !== minOrca) fail(`Orca engine badge mismatch in ${docFile}: found ${m[1]}, expected ${minOrca}`)
+    }
+  }
 }
 
-const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-const refs = new Set()
-for (const m of readme.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) refs.add(m[1])
-for (const m of readme.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)) refs.add(m[1])
-for (const m of readme.matchAll(/\[[^\]]+\]\((\.?\/?[^)#:]+)\)/g)) {
-  if (!m[1].startsWith('http')) refs.add(m[1])
-}
-for (const ref of refs) {
-  if (!ref || /^https?:/i.test(ref) || ref.startsWith('#')) continue
-  const target = path.join(root, ref.split('#')[0])
-  if (!fs.existsSync(target)) fail(`README references missing local file: ${ref}`)
+for (const docFile of ['README.md', 'README.en.md', 'CONTRIBUTING.md', 'AGENTS.md']) {
+  const fullDoc = path.join(root, docFile)
+  if (!fs.existsSync(fullDoc)) continue
+  const docText = fs.readFileSync(fullDoc, 'utf8')
+  const refs = new Set()
+  for (const m of docText.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) refs.add(m[1])
+  for (const m of docText.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)) refs.add(m[1])
+  for (const m of docText.matchAll(/\[[^\]]+\]\((\.?\/?[^)#:]+)\)/g)) {
+    if (!m[1].startsWith('http')) refs.add(m[1])
+  }
+  for (const ref of refs) {
+    if (!ref || /^https?:/i.test(ref) || ref.startsWith('#') || /^mailto:/i.test(ref)) continue
+    const target = path.join(root, ref.split('#')[0])
+    if (!fs.existsSync(target)) fail(`${docFile} references missing local file: ${ref}`)
+  }
 }
 
 const forbidden = []

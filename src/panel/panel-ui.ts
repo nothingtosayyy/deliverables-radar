@@ -47,7 +47,7 @@ import {
 
 const GUIDE_STORAGE_KEY = 'firstUseGuideDismissed'
 const NARROW_BREAKPOINT_PX = 330
-const PLUGIN_VERSION = '0.1.54'
+const PLUGIN_VERSION = '0.1.55'
 const PLUGIN_AUTHOR = 'Mulberry'
 const GITHUB_REPO_URL = 'https://github.com/nothingtosayyy/deliverables-radar'
 type IntegrationTier = 'core' | 'ready' | 'partial'
@@ -407,9 +407,14 @@ function App() {
     }
   }, [])
 
-  const t = useMemo(() => I18N[resolveLang(snapshot?.settings?.language)], [snapshot?.settings?.language])
+  const resolvedLang = resolveLang(snapshot?.settings?.language)
+  const t = useMemo(() => I18N[resolvedLang], [resolvedLang])
   const tRef = useRef<LangStrings>(t)
   tRef.current = t
+  useEffect(() => {
+    document.documentElement.lang = resolvedLang
+    document.title = t.title
+  }, [resolvedLang, t.title])
   const configuredThemeMode: PluginThemeMode = snapshot?.settings?.themeMode || 'auto'
   const effectiveThemeMode: 'light' | 'dark' =
     configuredThemeMode === 'light' || configuredThemeMode === 'dark' ? configuredThemeMode : orcaThemeMode

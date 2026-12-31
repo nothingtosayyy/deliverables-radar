@@ -540,3 +540,38 @@ test('chat card fixes copy-button keyboard bubbling, narrow toast, details fold 
   const md = formatUserMarkdownSummary(sample, [], 'zh-CN')
   assert.ok(md.includes('[\\[终稿\\]$100.docx]('))
 })
+
+test('chat card localizes suppressed reasons and French/German/Spanish singular forms, and manifest follows Rule 6 copy limits', () => {
+  const suppressed = [
+    {
+      absPath: 'C:/ws/scripts/build.py',
+      relPath: 'scripts/build.py',
+      name: 'build.py',
+      ext: '.py',
+      sizeBytes: 120,
+      sizeLabel: '120 B',
+      mtimeMs: Date.now(),
+      tier: 'process' as const,
+      roleKey: 'process',
+      roleLabel: '过程文件',
+      formatLabel: 'PY',
+      score: 10,
+      summary: 'PY · 120 B',
+      reason: '构建/校验类过程脚本'
+    }
+  ]
+  const enHtml = renderDeliverablesHtml({ deliverables: [], suppressed, intent: 'doc_report', lang: 'en' })
+  assert.ok(enHtml.includes('Build / check script'))
+  assert.equal(enHtml.includes('构建/校验类过程脚本'), false)
+
+  const frHtml = renderDeliverablesHtml({ deliverables: [], suppressed, intent: 'doc_report', lang: 'fr' })
+  assert.ok(frHtml.includes('1 fichier technique masqué'))
+  assert.ok(frHtml.includes('Script de build / vérif.'))
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'orca-plugin.json'), 'utf8'))
+  assert.equal(manifest.contributes.hooks, undefined)
+  for (const setting of manifest.contributes.settings) {
+    assert.ok(setting.title.length <= 6, `Setting title exceeds 6 chars: ${setting.key} -> ${setting.title}`)
+    assert.equal(/[（(]/.test(setting.description), false, `Setting description has parenthetical: ${setting.key}`)
+  }
+})

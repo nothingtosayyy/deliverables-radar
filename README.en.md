@@ -4,7 +4,7 @@
 
 ![Deliverables Radar: turn-grouped primary deliverables in the Orca sidebar and inline chat cards with process-script filtering](./assets/readme/hero.svg)
 
-[![version 0.1.54](https://img.shields.io/badge/version-0.1.54-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 88 passed](https://img.shields.io/badge/tests-88%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.55](https://img.shields.io/badge/version-0.1.55-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 89 passed](https://img.shields.io/badge/tests-89%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar is an Orca plugin** that extracts the real deliverables produced in each conversation turn—documents, spreadsheets, code artifacts, and interactive web previews—into the right-hand **Deliverables** sidebar and compact inline chat cards (`::orca-visual`), while folding helper scripts, draft templates, and temporary files out of the way.
 
@@ -12,7 +12,7 @@
 
 - **Turn-Grouped Tracking**: Groups files by actual transcript turns rather than guessing by mtime. Automatically falls back to **Recent Deliverables** when the active turn has not yet finalized an output.
 - **Preserved History**: Deliverables from earlier turns remain accessible under a collapsible **History** section without overwriting each other.
-- **Process-Noise Filtering**: Automatically folds `scripts/` helpers, `build_*.py`, `*.tpl.html`, and Office lock files (`~$*.docx`). Disable **Filter process files** in Settings anytime to inspect everything.
+- **Process-Noise Filtering**: Automatically folds `scripts/` helpers, `build_*.py`, `*.tpl.html`, and Office lock files (`~$*.docx`). Disable **Hide process files** under **Settings → Content** anytime to inspect everything.
 - **Missing-File Visibility**: Deleted outputs remain visible with strikethrough styling so you never lose track of turn deliverables.
 - **8+1 Language Support**: Includes **Follow Orca** plus **简体中文**, **繁體中文**, **English**, **日本語**, **한국어**, **Français**, **Deutsch**, and **Español** across the sidebar panel, status bar, and chat tail cards.
 - **100% Local**: Zero external network requests, zero extra model calls, and zero uploads of conversation transcripts or workspace files.
@@ -83,9 +83,9 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 Open **Deliverables** from Orca's right sidebar (or click the status bar item / run **打开交付物面板**):
 
 - Use **Settings → Agent Support** to toggle individual agents with a single master switch (creates `*.bak-deliverables` backups before editing existing configs).
-- Choose Light, Dark, or **Follow Orca** under **Settings → Appearance** to switch panel, icon, and card theming.
-- Pick **Follow Orca** or any of the 8 built-in languages under **Settings → Language**.
-- Configure whether clicking a filename opens in the default system app or inside Orca.
+- Under **Settings → Appearance**, configure **Theme** (`Follow Orca`, `Light`, `Dark`), **Card size** (`Small`, `Medium`, `Large`), and **Language** (`Follow Orca` or any of the 8 built-in languages).
+- Under **Settings → Interaction**, choose whether clicking a filename opens in the default system app or inside Orca.
+- Under **Settings → Content**, toggle **Hide process files**, set **Card limit** (`3 / 4 / 5 / 6 / 8 / 10 / Unlimited`, default `5`, extra items fold inside the card), and restore exact-file **Ignored files**.
 - Advanced options (`includeArchivedVersions`, `maxCards`, `scanAgySessions`, `extraExcludedGlobs`) are kept in Orca's native plugin Settings page to keep the sidebar concise.
 
 ## Settings, Privacy & Security
@@ -97,7 +97,7 @@ Open **Deliverables** from Orca's right sidebar (or click the status bar item / 
   - `agent-session-domain.db` (e.g., `%APPDATA%\orca\agent-session-domain.db`): read-only query of `agent_session_records.record_json` to map the active `orcaSessionId` to its native provider session ID.
   - All reads use Node.js built-in `node:sqlite` with `{ readOnly: true }`: strictly local, strictly read-only, never modified, and never uploaded. `watchActiveSession` only watches file changes on these DB/WAL files.
   - Used because Orca does not yet expose a public Host API for the active tab/session; once a public Host API is available, this plugin will migrate to it and remove direct DB reads.
-- Reads local agent transcripts purely to parse deliverable turns; never reads or transmits credentials, tokens, or auth files.
+- Reads local agent transcripts purely to parse deliverable turns (including JSONL/JSON logs and read-only SQLite databases for OpenCode `~/.local/share/opencode/*.db` / `%LOCALAPPDATA%\opencode\*.db` and ZCode `~/.zcode/cli/db/*.db` opened with `{ readOnly: true, timeout: 1000 }`), plus read-only inspection of installed Orca icon-theme plugins (e.g., `%APPDATA%\orca\plugins\*`) for file icons; never reads or transmits credentials, tokens, or auth files.
 - Local index caches and `prefs.json` are stored under `~/.orca/deliverables-radar/`; inline card HTML files are written inside Orca's `chat-scratch` directory. Worker uses `<workspace-hash>.json`; MCP and Hook use `.mcp.json` and `.hook.json`. Each index is replaced atomically without overwriting another writer's data; persisted icons are never trusted as HTML.
 - `deliverables.open` enforces workspace / scanned-deliverables path boundaries across `orca`, `system`, and `reveal` modes (including `realpath` checks to block symlink/junction escapes).
 

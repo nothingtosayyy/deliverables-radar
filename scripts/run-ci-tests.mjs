@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -24,15 +25,17 @@ module.registerHooks({
 `
 
 const loaderUrl = `data:text/javascript,${encodeURIComponent(loaderSource)}`
-const testFiles = [
-  'tests/agents-extra.test.ts',
-  'tests/agents.test.ts',
-  'tests/core.test.ts',
-  'tests/integrations.test.ts',
-  'tests/orca-state.test.ts',
-  'tests/regression.test.ts',
-  'tests/worker.test.ts'
-].map((f) => path.resolve(f))
+const testsDir = path.resolve('tests')
+const testFiles = fs
+  .readdirSync(testsDir)
+  .filter((name) => name.endsWith('.test.ts'))
+  .sort()
+  .map((name) => path.join(testsDir, name))
+
+if (testFiles.length === 0) {
+  console.error('No tests/*.test.ts files found.')
+  process.exit(1)
+}
 
 const res = spawnSync(process.execPath, ['--test', '--import', loaderUrl, ...testFiles], {
   stdio: 'inherit'

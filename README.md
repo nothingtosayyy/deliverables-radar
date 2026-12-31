@@ -4,7 +4,7 @@
 
 ![Deliverables Radar：按真实会话轮次展示当前轮次、最近轮次与历史交付物，过滤过程脚本并同步右侧栏与聊天尾卡片](./assets/readme/hero.svg)
 
-[![version 0.1.54](https://img.shields.io/badge/version-0.1.54-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 88 passed](https://img.shields.io/badge/tests-88%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
+[![version 0.1.55](https://img.shields.io/badge/version-0.1.55-2563eb?style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar) [![CI status](https://img.shields.io/github/actions/workflow/status/nothingtosayyy/deliverables-radar/ci.yml?branch=main&style=flat-square)](https://github.com/nothingtosayyy/deliverables-radar/actions/workflows/ci.yml) ![Requires Orca 1.4.276 or newer](https://img.shields.io/badge/Orca-%E2%89%A51.4.276-111827?style=flat-square) ![tests 89 passed](https://img.shields.io/badge/tests-89%20passed-16a34a?style=flat-square) [![MIT license](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](./LICENSE)
 
 **Deliverables Radar 是一个 Orca 插件**：它把每轮对话真正交付的文档、表格、代码与可视化成果整理出来，收进右侧「交付物」面板，并在支持 Orca Chat 模式的对话末尾生成可点击的交付物卡片。过程脚本、构建模板与临时文件默认折叠，不再淹没真正的成果。
 
@@ -12,7 +12,7 @@
 
 - **按真实轮次分组**：依据会话记录中的真实轮次展示「当前轮次交付物」，当前轮次尚未产出时自动展示「最近轮次交付物」，避免按文件修改时间误判。
 - **历史不丢失**：过往轮次的产物始终保留在「历史交付物」折叠分组中，不互相覆盖。
-- **过程噪声过滤**：自动识别并折叠 `scripts/` 辅助脚本、`build_*.py`、`*.tpl.html`、`~$*.docx` 等过程文件；需要时可在设置中关闭「过滤过程交付物」查看全部。
+- **过程噪声过滤**：自动识别并折叠 `scripts/` 辅助脚本、`build_*.py`、`*.tpl.html`、`~$*.docx` 等过程文件；需要时可在「设置 → 内容」关闭「隐藏过程文件」查看全部。
 - **删除保留状态**：当前或最近轮次交付物被删除后仍保留条目，并将文件名划线、卡片置灰提示。
 - **多语言界面支持**：支持跟随 Orca，以及**简体中文**、**繁體中文**、**English**、**日本語**、**한국어**、**Français**、**Deutsch**、**Español** 共 8 种语言（同步面板、状态栏与对话末尾卡片）。
 - **100% 本地运行**：不发起额外网络请求，不调用额外模型，不上传对话或工作区文件。
@@ -83,10 +83,9 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
 首次使用后，在 Orca 右侧栏打开「交付物」面板（或点击状态栏「交付物」/ 运行命令「打开交付物面板」）：
 
 - 在「设置 → Agent 支持」中通过每个 Agent 的唯一总开关启用对应工具，开启后提供右侧栏交付物归集，并为支持 Orca Chat 模式的工具安全写入 hook / MCP / 规则配置（写前保留 `*.bak-deliverables` 备份）。
-- 在「设置 → 主题外观」中可配置深浅色模式（`跟随 Orca`、`浅色`、`深色`），同步面板、图标与 Chat 卡片外观。
-- 在「设置 → 语言」中可选择 `跟随 Orca` 或指定 8 种显示语言之一。
-- 切换「点击文件名称时」选择默认用系统应用打开还是 Orca 内打开。
-- 默认开启「过滤过程交付物」；关闭后可查看辅助脚本、模板文件与旧版本文件。
+- 在「设置 → 外观」中可配置**主题**（`跟随 Orca` / `浅色` / `深色`）、**卡片大小**（`小` / `中` / `大`）与**语言**（`跟随 Orca` 或 8 种内置语言），同步面板、图标与 Chat 卡片外观。
+- 在「设置 → 交互」中切换**点击文件名**行为（`默认应用` 或 `Orca 内`）。
+- 在「设置 → 内容」中可切换**隐藏过程文件**、设置对话**卡片展示数**（`3 / 4 / 5 / 6 / 8 / 10 / 不限`，默认 `5`，超出自动折叠），以及管理并恢复单文件精确**已忽略文件**。
 - 其余进阶项（`includeArchivedVersions`、`maxCards`、`scanAgySessions`、`extraExcludedGlobs`）可在 Orca 原生插件设置页按需调整，避免右侧栏设置页拥挤。
 
 内置命令：
@@ -106,7 +105,7 @@ orca plugin install https://github.com/nothingtosayyy/deliverables-radar.git
   - `agent-session-domain.db`（位于 Orca 配置目录，如 Windows `%APPDATA%\orca\agent-session-domain.db`）：仅只读查询 `agent_session_records` 的 `record_json`，将活动聊天标签（`orcaSessionId`）映射到原生 provider 会话 ID。
   - 访问方式全部通过 Node.js 内置 `node:sqlite` 的 `{ readOnly: true }`：**严格只读、仅本机、不写入不修改、不上传任何数据**。文件监听 `watchActiveSession` 也只观察这些数据库/WAL 文件的变化，不写入。
   - 以上读取是因为 Orca 目前没有公开 Host API 暴露“当前激活标签/会话”；一旦 Orca 提供公开 Host API，将迁移到该 API 并移除直接数据库读取。
-- 本地读取各 Agent 的会话记录（transcript）用于分析轮次；不会读取或上传账号凭据、密钥或认证文件。
+- 本地只读读取各 Agent 的会话记录（含 JSONL/JSON 文本以及 OpenCode `~/.local/share/opencode/*.db` / `%LOCALAPPDATA%\opencode\*.db`、ZCode `~/.zcode/cli/db/*.db` 等 SQLite 会话库，均以 `{ readOnly: true, timeout: 1000 }` 打开）用于分析轮次；只读扫描 Orca 已安装图标主题插件目录（如 `%APPDATA%\orca\plugins\*`）用于匹配文件图标；不会读取或上传账号凭据、密钥或认证文件。
 - 不会发起额外网络请求，不会创建自定义 agent 或子代理。
 - 本地索引、prefs 语言偏好与解析结果写入 `~/.orca/deliverables-radar/`；聊天卡片 HTML 通过 Orca 的 `chat-scratch` 目录生成。Worker 使用 `<工作区哈希>.json`，MCP / Hook 分别使用 `.mcp.json` / `.hook.json`，原子替换各自索引，不互相覆盖；磁盘图标不作为可信 HTML 使用。
 - 插件面板打开/定位文件仅允许当前工作区或当前已扫描交付物列表内的路径（`deliverables.open` 对 `orca` / `system` / `reveal` 模式均执行该限制，并对存在路径执行 `realpath` 校验防止符号链接越界）。

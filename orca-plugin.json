@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "deliverables-radar",
   "name": "Deliverables Radar",
-  "version": "0.1.54",
+  "version": "0.1.55",
   "description": "Show clean primary deliverables per workspace & chat turn with Orca theme file logos, one-click open in Orca or default app, and noise filtering.",
   "icon": "assets/icon.png",
   "author": {
@@ -88,12 +88,6 @@
       },
       {
         "on": "agent.status.changed"
-      }
-    ],
-    "hooks": [
-      {
-        "event": "agent.tool.after",
-        "onError": "pass"
       }
     ],
     "mcpServers": [
@@ -193,15 +187,15 @@
       },
       {
         "key": "includeArchivedVersions",
-        "title": "在列表中保留旧版本",
-        "description": "关闭时，如果存在 v2 或终稿会自动折叠 v1 等旧版本。",
+        "title": "保留旧版本",
+        "description": "关闭时自动折叠同系列旧版本。",
         "type": "boolean",
         "default": false
       },
       {
         "key": "maxCards",
-        "title": "最多显示文件数量",
-        "description": "主列表最多显示的文件条数（1–50）。",
+        "title": "列表上限",
+        "description": "主列表最多显示的文件条数。",
         "type": "integer",
         "default": 16,
         "minimum": 1,
@@ -210,22 +204,22 @@
       {
         "key": "chatCardMaxItems",
         "title": "卡片展示数",
-        "description": "对话卡片默认展开条数，填 0 为不限（默认 5）。",
+        "description": "对话卡片默认展开条数，填 0 为不限。",
         "type": "integer",
         "default": 5,
         "minimum": 0
       },
       {
         "key": "scanAgySessions",
-        "title": "读取对话记录提取交付摘要",
-        "description": "只读扫描本地对话记录以识别任务目标与主交付物，不消耗模型额度。",
+        "title": "读取会话摘要",
+        "description": "只读本地会话提取摘要，不耗模型额度。",
         "type": "boolean",
         "default": true
       },
       {
         "key": "extraExcludedGlobs",
-        "title": "额外忽略的路径关键词",
-        "description": "以逗号分隔的额外排除路径或文件名片段（如 draft/,temp_）。",
+        "title": "忽略关键词",
+        "description": "逗号分隔的排除路径或文件名片段。",
         "type": "string",
         "default": "",
         "placeholder": "draft/,temp_"

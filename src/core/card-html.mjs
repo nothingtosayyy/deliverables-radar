@@ -124,8 +124,8 @@ const CARD_I18N = {
     locateToast: (name) => `Chemin de « ${name} » copié. Cliquez sur « Localiser » dans le panneau Livrables.`,
     collapse: 'Réduire',
     expand: 'Développer',
-    folded: (n) => `▸ ${n} fichiers techniques masqués`,
-    overflowFold: (n) => `▸ Afficher ${n} autres livrables`,
+    folded: (n) => `▸ ${n} ${n === 1 ? 'fichier technique masqué' : 'fichiers techniques masqués'}`,
+    overflowFold: (n) => `▸ Afficher ${n} ${n === 1 ? 'autre livrable' : 'autres livrables'}`,
     empty: 'Aucun livrable utilisateur détecté pour ce tour',
     markdownTitle: '**Résumé des livrables**',
     markdownFiltered: (n) => `- _${n} scripts ou fichiers temporaires filtrés_`
@@ -139,8 +139,8 @@ const CARD_I18N = {
     locateToast: (name) => `Pfad für „${name}“ kopiert. In der Seitenleiste auf „Finden“ klicken.`,
     collapse: 'Einklappen',
     expand: 'Ausklappen',
-    folded: (n) => `▸ ${n} Hilfsdateien eingeklappt`,
-    overflowFold: (n) => `▸ ${n} weitere Ergebnisse anzeigen`,
+    folded: (n) => `▸ ${n} ${n === 1 ? 'Hilfsdatei eingeklappt' : 'Hilfsdateien eingeklappt'}`,
+    overflowFold: (n) => `▸ ${n} ${n === 1 ? 'weiteres Ergebnis' : 'weitere Ergebnisse'} anzeigen`,
     empty: 'Keine Ergebnisse in dieser Runde erkannt',
     markdownTitle: '**Ergebnisübersicht**',
     markdownFiltered: (n) => `- _${n} Hilfsskripte / temporäre Dateien ausgeblendet_`
@@ -154,19 +154,117 @@ const CARD_I18N = {
     locateToast: (name) => `Ruta de «${name}» copiada. Pulsa «Ubicar» en el panel Entregables para resaltarlo.`,
     collapse: 'Contraer',
     expand: 'Expandir',
-    folded: (n) => `▸ ${n} archivos de proceso contraídos`,
-    overflowFold: (n) => `▸ Mostrar ${n} entregables más`,
+    folded: (n) => `▸ ${n} ${n === 1 ? 'archivo de proceso contraído' : 'archivos de proceso contraídos'}`,
+    overflowFold: (n) => `▸ Mostrar ${n} ${n === 1 ? 'entregable más' : 'entregables más'}`,
     empty: 'No se detectaron entregables en este turno',
     markdownTitle: '**Resumen de entregables**',
     markdownFiltered: (n) => `- _Se filtraron ${n} scripts o archivos temporales_`
   }
 }
 
+const SUPPRESSED_REASON_I18N = {
+  'Bot 内部配置或记忆日志': {
+    'zh-TW': 'Bot 內部設定或記憶日誌',
+    en: 'Bot config or journal',
+    ja: 'Bot 内部設定・ログ',
+    ko: 'Bot 내부 설정/로그',
+    fr: 'Config ou journal Bot',
+    de: 'Bot-Konfig oder Protokoll',
+    es: 'Configuración o diario Bot'
+  },
+  '模板/草稿中间文件': {
+    'zh-TW': '範本/草稿中間檔',
+    en: 'Template / draft file',
+    ja: 'テンプレート・下書き',
+    ko: '템플릿/초안 파일',
+    fr: 'Modèle / brouillon',
+    de: 'Vorlage / Entwurf',
+    es: 'Plantilla / borrador'
+  },
+  '位于过程脚本/临时目录': {
+    'zh-TW': '位於過程腳本/暫存目錄',
+    en: 'In helper / temp folder',
+    ja: 'スクリプト・一時フォルダ内',
+    ko: '보조/임시 폴더 내 파일',
+    fr: 'Dossier script / temporaire',
+    de: 'Im Hilfs-/Temp-Ordner',
+    es: 'En carpeta temporal / scripts'
+  },
+  '构建/校验类过程脚本': {
+    'zh-TW': '建置/校驗類過程腳本',
+    en: 'Build / check script',
+    ja: 'ビルド・検証スクリプト',
+    ko: '빌드/검증 스크립트',
+    fr: 'Script de build / vérif.',
+    de: 'Build-/Prüfskript',
+    es: 'Script de build / validación'
+  },
+  '运行日志文件': {
+    'zh-TW': '執行日誌檔',
+    en: 'Runtime log file',
+    ja: '実行ログファイル',
+    ko: '실행 로그 파일',
+    fr: 'Fichier journal',
+    de: 'Protokolldatei',
+    es: 'Archivo de registro'
+  },
+  '辅助生成/处理脚本': {
+    'zh-TW': '輔助產生/處理腳本',
+    en: 'Helper script',
+    ja: '補助スクリプト',
+    ko: '보조 스크립트',
+    fr: 'Script utilitaire',
+    de: 'Hilfsskript',
+    es: 'Script auxiliar'
+  },
+  '辅助脚本文件': {
+    'zh-TW': '輔助腳本檔',
+    en: 'Helper script',
+    ja: '補助スクリプト',
+    ko: '보조 스크립트',
+    fr: 'Script utilitaire',
+    de: 'Hilfsskript',
+    es: 'Script auxiliar'
+  },
+  '中间结构化 XML 文件': {
+    'zh-TW': '中間結構化 XML 檔',
+    en: 'Intermediate XML',
+    ja: '中間 XML ファイル',
+    ko: '중간 XML 파일',
+    fr: 'XML intermédiaire',
+    de: 'Zwischen-XML',
+    es: 'XML intermedio'
+  }
+}
+
+function localizeSuppressedReason(reason, lang) {
+  const raw = String(reason || '')
+  if (!raw || lang === 'zh-CN') return raw
+  const direct = SUPPRESSED_REASON_I18N[raw]?.[lang]
+  if (direct) return direct
+  const archivedMatch = raw.match(/^已有新版\s+(.+)$/)
+  if (archivedMatch) {
+    const newer = archivedMatch[1]
+    const templates = {
+      'zh-TW': `已有新版 ${newer}`,
+      en: `Superseded by ${newer}`,
+      ja: `新版あり: ${newer}`,
+      ko: `새 버전 있음: ${newer}`,
+      fr: `Remplacé par ${newer}`,
+      de: `Ersetzt durch ${newer}`,
+      es: `Reemplazado por ${newer}`
+    }
+    return templates[lang] || raw
+  }
+  return raw
+}
+
 function normalizeCardLang(raw) {
   const s = String(raw || '').trim()
   if (s && s !== 'auto' && s in CARD_I18N) return s
+  if (!s) return 'zh-CN'
   if (s === 'auto') {
-    const sys = String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || 'zh-CN')
+    const sys = String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || 'en')
     if (/^zh[-_](?:hant|tw|hk|mo)/i.test(sys)) return 'zh-TW'
     if (/^zh/i.test(sys)) return 'zh-CN'
     if (/^ja/i.test(sys)) return 'ja'
@@ -174,9 +272,9 @@ function normalizeCardLang(raw) {
     if (/^fr/i.test(sys)) return 'fr'
     if (/^de/i.test(sys)) return 'de'
     if (/^es/i.test(sys)) return 'es'
-    if (/^en/i.test(sys)) return 'en'
+    return 'en'
   }
-  return 'zh-CN'
+  return 'en'
 }
 
 /**
@@ -266,7 +364,7 @@ export function renderDeliverablesHtml(result) {
           .slice(0, 16)
           .map(
             (s) =>
-              `<div class="noise-item"><span title="${escapeHtml(s.absPath)}">${escapeHtml(s.relPath)}</span><span>${escapeHtml(s.reason)}</span></div>`
+              `<div class="noise-item"><span title="${escapeHtml(s.absPath)}">${escapeHtml(s.relPath)}</span><span>${escapeHtml(localizeSuppressedReason(s.reason, cardLang))}</span></div>`
           )
           .join('')}
       </div>
